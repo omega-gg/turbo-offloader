@@ -16,13 +16,13 @@
 #
 #   ComfyUI's Z-Image, behind the call diffusers' ZImagePipeline makes. The transformer is
 #   ComfyUI's own (comfy/ldm/lumina/model.py, vendored), and so is the text encoder. What ComfyUI
-#   keeps around them is mirrored here, citing its lines (v0.45.4):
+#   keeps around them is mirrored here, citing its lines (v0.46.4):
 #
 #     - model_detection.py:594-604, :616-640, the settings of a Z-Image file (detect);
-#     - model_base.Lumina2 (model_base.py:1569-1622), the model ComfyUI samples (Lumina2, over
+#     - model_base.Lumina2 (model_base.py:1571-1624), the model ComfyUI samples (Lumina2, over
 #       adapter.BaseModel);
 #     - model_lora_keys_unet's entries for it (lora.py:384-393, lora_keys);
-#     - CLIPLoader of type lumina2 on a Qwen3 4B file (sd.py:2046-2052, TextEncoder).
+#     - CLIPLoader of type lumina2 on a Qwen3 4B file (sd.py:2062-2068, TextEncoder).
 #
 #==================================================================================================
 
@@ -58,8 +58,8 @@ def detect(sd):
 class Lumina2(adapter.BaseModel):
     """model_base.Lumina2 around ComfyUI's transformer, called the way diffusers' ZImagePipeline
     calls its own: a list of (c, 1, h, w) latents, the timestep as 1 - sigma, and a list of the
-    text encoder's outputs. Its forward is _apply_model's (model_base.py:221-263) with Lumina2's
-    conditions (model_base.py:1574-1587): the text's length as num_tokens. Conds of different
+    text encoder's outputs. Its forward is _apply_model's (model_base.py:223-265) with Lumina2's
+    conditions (model_base.py:1576-1589): the text's length as num_tokens. Conds of different
     lengths run apart, as ComfyUI's batching can't concat them. ComfyUI's model already returns
     the velocity diffusers' pipeline negates its model's output into."""
 
@@ -105,7 +105,7 @@ class Lumina2(adapter.BaseModel):
 
 
 class TextEncoder(adapter.CLIP):
-    """CLIPLoader of type lumina2 on ComfyUI's Qwen3 4B file (sd.py:2046-2052); the pipeline
+    """CLIPLoader of type lumina2 on ComfyUI's Qwen3 4B file (sd.py:2062-2068); the pipeline
     encodes through CLIPTextEncode's `encode`."""
 
     def __init__(self, path):

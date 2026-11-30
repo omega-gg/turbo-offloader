@@ -20,7 +20,7 @@ comfy-kitchen at the versions that tag's `requirements.txt` pins.
 
 | repo          | commit                                     | tag                    |
 |---------------|--------------------------------------------|------------------------|
-| ComfyUI       | `2aa4d535a76e4b6acf6a94f263bc482430c396dd` | v0.45.4                |
+| ComfyUI       | `4fcb66254e833ef1f22a81f8bcdd033b57579618` | v0.46.4                |
 | comfy-aimdo   | `68088de9dce9f5e32231fccf230938769c5562da` | v0.6.0 (pip)           |
 | comfy-kitchen | `cbc44a5b7cc3b8f910ef76ae5251c94971eb05d1` | v0.2.41 (pip)          |
 
@@ -97,18 +97,18 @@ The verbatim copy does not cover it, so a re-sync diffs the upstream lines liste
 
 `sd.py` imports most of ComfyUI (every model, every text encoder), so it is not vendored: a
 `comfy.sd` import would cost a cold start about 0.8 s and about 100 MB of RAM. What `comfy_vae`
-needs from it is copied into `offloader/adapter.py`, each piece citing its `sd.py` lines (v0.45.4):
+needs from it is copied into `offloader/adapter.py`, each piece citing its `sd.py` lines (v0.46.4):
 
 | upstream | in adapter.py | what |
 |---|---|---|
-| `VAE.__init__` branches, sd.py:846-887, :678-716 on the defaults of :509-519 | `_comfy_vae_model` | the model a file gets and its settings: Wan 2.1 (:872-887), Qwen-Image 2.1 (:849-859), the FLUX.2 VAE (:678-716, its small decoder too), the MiniMax-H3-Image VAE (:1050-1124, its image branch: the release's latent statistics, `handles_tiling`, its memory estimates), the SeedVR2 VAE (:609-624: `disable_offload`, `handles_tiling`, `format_encoded`, its own estimates) |
-| sd.py:1050-1125 (the stock decoder: int8 through `mixed_precision_ops`, `h3_t1_direct` off the metadata, LightVAE's kept blocks), :1127-1147 | `_comfy_vae_model` | MiniMax H3's video and audio VAEs and their settings: ratios, `handles_tiling`, identity `process_output`, the memory estimates; the Sol and noncausal decoders are not mirrored |
-| `VAEEncodeTiled` / `VAEDecodeTiled`, nodes.py:348-415, through `VAE.encode_tiled` / `decode_tiled`, sd.py:1462-1511, :1571-1621 (the owned branch) | `ComfyVAE._encode_tiled`, `_decode_tiled` (`comfy_vae(..., tiled)`) | a template's tiled VAE nodes: the pixel tile and overlap, the decode's in latent units, its estimate one tile's |
-| sd.py:503-505; end of `VAE.__init__`, sd.py:1166-1188; `VAELoader.load_vae`, nodes.py:845-862 | `ComfyVAE._build` | the file read with its metadata (a diffusers layout converted), device, dtype, the patcher, the weight load (not strict, missing keys printed) |
-| `VAE.decode`, sd.py:1360-1410; `VAE.encode`, sd.py:1513-1568 | `ComfyVAE.decode` / `encode` | `load_models_gpu` with the estimate, the out-of-memory fallback, `format_encoded` on the float32 output (`vae_output_dtype`); unlike sd.py, `encode` returns the caller's dtype, as the pipeline feeds it to its transformer |
-| the output pre-allocated for `comfy_has_chunked_io`, sd.py:1384-1394; `process_output` | `ComfyVAE.decode`, `process_output` | a chunked decoder writes into the output on the intermediate device; the output clamped to [-1, 1] for a diffusers pipeline unless the model declares its identity |
-| `decode_tiled_`, `decode_tiled_3d` (sized at sd.py:1425-1448), `encode_tiled_`, `encode_tiled_3d` | the same names on `ComfyVAE` | the tiled fallbacks |
-| `_decode_tiled_owned`, sd.py:1301-1303; `_encode_tiled_owned`, sd.py:1341-1344 | `ComfyVAE.decode` / `encode` | the fallback of a VAE that tiles itself (`handles_tiling`) |
+| `VAE.__init__` branches, sd.py:851-892, :683-721 on the defaults of :509-519 | `_comfy_vae_model` | the model a file gets and its settings: Wan 2.1 (:872-887), Qwen-Image 2.1 (:849-859), the FLUX.2 VAE (:678-716, its small decoder too), the MiniMax-H3-Image VAE (:1050-1124, its image branch: the release's latent statistics, `handles_tiling`, its memory estimates), the SeedVR2 VAE (:609-624: `disable_offload`, `handles_tiling`, `format_encoded`, its own estimates) |
+| sd.py:1055-1130 (the stock decoder: int8 through `mixed_precision_ops`, `h3_t1_direct` off the metadata, LightVAE's kept blocks), :1127-1147 | `_comfy_vae_model` | MiniMax H3's video and audio VAEs and their settings: ratios, `handles_tiling`, identity `process_output`, the memory estimates; the Sol and noncausal decoders are not mirrored |
+| `VAEEncodeTiled` / `VAEDecodeTiled`, nodes.py:348-415, through `VAE.encode_tiled` / `decode_tiled`, sd.py:1467-1516, :1576-1626 (the owned branch) | `ComfyVAE._encode_tiled`, `_decode_tiled` (`comfy_vae(..., tiled)`) | a template's tiled VAE nodes: the pixel tile and overlap, the decode's in latent units, its estimate one tile's |
+| sd.py:508-510; end of `VAE.__init__`, sd.py:1171-1193; `VAELoader.load_vae`, nodes.py:845-862 | `ComfyVAE._build` | the file read with its metadata (a diffusers layout converted), device, dtype, the patcher, the weight load (not strict, missing keys printed) |
+| `VAE.decode`, sd.py:1365-1415; `VAE.encode`, sd.py:1518-1573 | `ComfyVAE.decode` / `encode` | `load_models_gpu` with the estimate, the out-of-memory fallback, `format_encoded` on the float32 output (`vae_output_dtype`); unlike sd.py, `encode` returns the caller's dtype, as the pipeline feeds it to its transformer |
+| the output pre-allocated for `comfy_has_chunked_io`, sd.py:1389-1399; `process_output` | `ComfyVAE.decode`, `process_output` | a chunked decoder writes into the output on the intermediate device; the output clamped to [-1, 1] for a diffusers pipeline unless the model declares its identity |
+| `decode_tiled_`, `decode_tiled_3d` (sized at sd.py:1430-1453), `encode_tiled_`, `encode_tiled_3d` | the same names on `ComfyVAE` | the tiled fallbacks |
+| `_decode_tiled_owned`, sd.py:1306-1308; `_encode_tiled_owned`, sd.py:1346-1349 | `ComfyVAE.decode` / `encode` | the fallback of a VAE that tiles itself (`handles_tiling`) |
 | main.py:318-319 | `enable_vbar` | `CoreModelPatcher` becomes `ModelPatcherDynamic` |
 
 Adding a VAE: vendor its `comfy/ldm/` model file and what it imports (category 1), add its `sd.py`
@@ -120,60 +120,60 @@ An engine can name its transformer by ComfyUI's model (`load_pipe_comfy`'s `tran
 the offloader then builds ComfyUI's own model from its file and runs it behind the call the
 diffusers pipeline makes, so its fused kernels, per-block prefetch and caches come with each
 re-sync. Each model has an adapter in `offloader/` (`_comfy_model` picks it); what ComfyUI keeps
-around the model is mirrored there (v0.45.4):
+around the model is mirrored there (v0.46.4):
 
 | upstream | in offloader/ | what |
 |---|---|---|
-| `load_diffusion_model_state_dict`, sd.py:2460-2555; model_base.py:184-197 | `adapter.load_comfy_single_file` | the file read, its quantization, ComfyUI's ops for the storage and compute dtypes (sd.py:2529-2538), the build, its dtypes archived (model_base.py:197: the patcher loads a file's tensor in its layer's dtype) and the weight load, assigned only under a dynamic patcher (sd.py:2551) |
-| `BaseModel`, model_base.py:174-276 (`_apply_model`'s options, :254-257); `model_lora_keys_unet`'s generic entries, lora.py:200-207 | `adapter.BaseModel` | what every model shares: what the patcher and the pipeline read off it (a `cache_context` that keeps nothing), its LoRA keys |
+| `load_diffusion_model_state_dict`, sd.py:2482-2577; model_base.py:186-199 | `adapter.load_comfy_single_file` | the file read, its quantization, ComfyUI's ops for the storage and compute dtypes (sd.py:2551-2560), the build, its dtypes archived (model_base.py:199: the patcher loads a file's tensor in its layer's dtype) and the weight load, assigned only under a dynamic patcher (sd.py:2573) |
+| `BaseModel`, model_base.py:176-278 (`_apply_model`'s options, :254-257); `model_lora_keys_unet`'s generic entries, lora.py:200-207 | `adapter.BaseModel` | what every model shares: what the patcher and the pipeline read off it (a `cache_context` that keeps nothing), its LoRA keys |
 | `count_blocks`, model_detection.py:9-20 | `adapter.count_blocks` | how many blocks a prefix numbers, for each model's `detect` |
 | the grids `process_img` builds per image (e.g. ldm/flux/model.py, ldm/flux3/model.py) | `adapter.id_grids` | each grid's size off a pipeline's position ids, read once per run |
-| model_detection.py:1012-1021 | `qwen_image.detect` | Qwen-Image's settings off its file (2511's `index_timestep_zero`) |
-| `model_base.QwenImage`, model_base.py:2784-2815; `BaseModel._apply_model`, model_base.py:221-263 | `qwen_image.QwenImage` | the model ComfyUI samples, its references as `edit` hands them |
+| model_detection.py:1014-1023 | `qwen_image.detect` | Qwen-Image's settings off its file (2511's `index_timestep_zero`) |
+| `model_base.QwenImage`, model_base.py:2702-2733; `BaseModel._apply_model`, model_base.py:223-265 | `qwen_image.QwenImage` | the model ComfyUI samples, its references as `edit` hands them |
 | `TextEncodeQwenImageEditPlus`, nodes_qwen.py:75-109 | `qwen_image.QwenImage.edit`, `qwen_image._scale` | each reference at about 1024x1024 on the 8 grid, VAE-encoded before sampling |
 | `model_lora_keys_unet`, lora.py:337-350 | `qwen_image.QwenImage.lora_keys` | its names, a fused `gate_up` (Qwen-Image 2.1's) by its two halves |
-| model_detection.py:991-1010 | `qwen_image21.detect` | Qwen-Image 2.1's settings off its file |
-| `model_base.QwenImage21`, model_base.py:2825-2879; `BaseModel._apply_model`, model_base.py:221-263 | `qwen_image21.QwenImage21`, over `qwen_image.QwenImage` | the model ComfyUI samples: dynamic units, `current_patcher`, the writable prefix cache, the casts around the transformer |
+| model_detection.py:993-1012 | `qwen_image21.detect` | Qwen-Image 2.1's settings off its file |
+| `model_base.QwenImage21`, model_base.py:2743-2797; `BaseModel._apply_model`, model_base.py:223-265 | `qwen_image21.QwenImage21`, over `qwen_image.QwenImage` | the model ComfyUI samples: dynamic units, `current_patcher`, the writable prefix cache, the casts around the transformer |
 | `ModelPatcher.writable_models` around sampling, samplers.py:1237, model_patcher.py:1408-1417 | `qwen_image21.QwenImage21._get_writable` | opened on a run's first forward, once its conditioning is known, closed at its end |
 | `TEModel.encode_token_weights`, text_encoders/qwen_image21.py:62-76 | `qwen_image21.QwenImage21.forward` | the vision tokens leave the text, a slot recording where each image goes |
 | model_detection.py:273-329, :359-362 | `flux2.detect` | FLUX.2's settings off its file |
-| `Flux.process_unet_state_dict`, supported_models.py:756-763 | `flux2.process` | the QK norms' scales as weights (FLUX.2 and FLUX.3) |
-| `model_base.Flux2` and `Flux`, model_base.py:996-1126; `BaseModel._apply_model`, model_base.py:221-263 | `flux2.Flux2` | the model ComfyUI samples: the text left-padded to 512, guidance 3.5, the references by index |
+| `Flux.process_unet_state_dict`, supported_models.py:757-764 | `flux2.process` | the QK norms' scales as weights (FLUX.2 and FLUX.3) |
+| `model_base.Flux2` and `Flux`, model_base.py:998-1128; `BaseModel._apply_model`, model_base.py:223-265 | `flux2.Flux2` | the model ComfyUI samples: the text left-padded to 512, guidance 3.5, the references by index |
 | `model_lora_keys_unet`, lora.py:276-290 | `flux2.Flux2.lora_keys` | its diffusers names, the fused `linear1`'s qkv |
 | model_detection.py:263-272 | `flux3.detect` | FLUX.3's settings off its file |
-| `model_base.Flux3`, model_base.py:1129-1159; `BaseModel._apply_model`, model_base.py:221-263 | `flux3.Flux3` | the model ComfyUI samples; a flow map's step target as `sample_sigmas`, and its text and references run every step (:1141) |
+| `model_base.Flux3`, model_base.py:1131-1161; `BaseModel._apply_model`, model_base.py:223-265 | `flux3.Flux3` | the model ComfyUI samples; a flow map's step target as `sample_sigmas`, and its text and references run every step (:1141) |
 | `model_lora_keys_unet`, lora.py:352-358 | `flux3.Flux3.lora_keys` | the fused qkv by its three projections |
-| model_detection.py:1060-1073 | `krea2.detect` | Krea 2's settings off its file |
-| `model_base.Krea2`, model_base.py:2918-2945; `BaseModel._apply_model`, model_base.py:221-263 | `krea2.Krea2` | the model ComfyUI samples, the target's grid off the pipeline's position ids |
+| model_detection.py:1077-1090 | `krea2.detect` | Krea 2's settings off its file |
+| `model_base.Krea2`, model_base.py:2836-2863; `BaseModel._apply_model`, model_base.py:223-265 | `krea2.Krea2` | the model ComfyUI samples, the target's grid off the pipeline's position ids |
 | `model_lora_keys_unet`, lora.py:373-382 | `krea2.Krea2.lora_keys` | the diffusers names of each weight (`krea2_to_diffusers`) |
 | model_detection.py:594-604, :616-640 | `lumina2.detect` | Z-Image's settings off its file |
-| `model_base.Lumina2`, model_base.py:1569-1622; `BaseModel._apply_model`, model_base.py:221-263 | `lumina2.Lumina2` | the model ComfyUI samples: the text's length as `num_tokens`, conds of different lengths apart |
+| `model_base.Lumina2`, model_base.py:1571-1624; `BaseModel._apply_model`, model_base.py:223-265 | `lumina2.Lumina2` | the model ComfyUI samples: the text's length as `num_tokens`, conds of different lengths apart |
 | `model_lora_keys_unet`, lora.py:384-393 | `lumina2.Lumina2.lora_keys` | its diffusers names (`z_image_to_diffusers`) |
-| model_detection.py:1050-1058; `MOSSImage.process_unet_state_dict`, supported_models.py:2082-2084 | `moss_image.detect`, `moss_image._process` | MOSS-Image's settings off its file, `rope.bands` dropped |
-| `model_base.MOSSImage`, model_base.py:2947-2976; `BaseModel._apply_model`, model_base.py:221-263 | `moss_image.MOSSImage` | the model ComfyUI samples: the uncond's skipped blocks as `SkipLayerGuidanceDiTSimple` replaces them (nodes_slg.py:116-151), the references' keys and values computed once |
+| model_detection.py:1052-1060; `MOSSImage.process_unet_state_dict`, supported_models.py:2076-2078 | `moss_image.detect`, `moss_image._process` | MOSS-Image's settings off its file, `rope.bands` dropped |
+| `model_base.MOSSImage`, model_base.py:2865-2894; `BaseModel._apply_model`, model_base.py:223-265 | `moss_image.MOSSImage` | the model ComfyUI samples: the uncond's skipped blocks as `SkipLayerGuidanceDiTSimple` replaces them (nodes_slg.py:116-151), the references' keys and values computed once |
 | `TextEncodeMOSSImageEdit` (Moss-Image-Edit), nodes_moss_image.py:95-149; `ImageScaleToTotalPixels`, nodes_post_processing.py:249-258 | `moss_image.MOSSImage.edit`, `_scale`, `_encode` | the source at about 1 MP on the 16 grid, encoded by ComfyUI's VAE (`comfy_vae`) |
-| `MOSSImage.extra_conds`' `ref_kv`, model_base.py:2966-2974 | `moss_image.MOSSImage.extra_conds` | the references' keys and values once, before sampling |
+| `MOSSImage.extra_conds`' `ref_kv`, model_base.py:2884-2892 | `moss_image.MOSSImage.extra_conds` | the references' keys and values once, before sampling |
 | `model_lora_keys_unet`, lora.py:361-371 | `moss_image.MOSSImage.lora_keys` | bare module paths, a fused qkv by its three projections |
 | model_detection.py:401-434 (the image branch, the `config` metadata; Comfy-Org's file is the curve form, an `adaln_t_table`) | `minimax_h3_image.detect`, `_config` | MiniMax-H3-Image's settings off its file, the PDD heads' count and grid off its header |
 | `MiniMaxH3ImageModelSampling`, ldm/minimax/sampling.py:7-32 | `minimax_h3_image.sampling` | the sigma `FlowSampler` runs on: linear in the PDD grid's index |
-| `model_base.MiniMaxH3Image` and `MiniMaxH3.extra_conds`, model_base.py:2254-2307, :2429-2441; `BaseModel._apply_model`, model_base.py:221-263 | `minimax_h3_image.MiniMaxH3Image` | the model ComfyUI samples: the text refined once, the payload (token tags, references, the KSampler's seed, the packed layout), the sampler's sigmas for the PDD heads |
+| `model_base.MiniMaxH3Image` and `MiniMaxH3.extra_conds`, model_base.py:2256-2309, :2431-2443; `BaseModel._apply_model`, model_base.py:223-265 | `minimax_h3_image.MiniMaxH3Image` | the model ComfyUI samples: the text refined once, the payload (token tags, references, the KSampler's seed, the packed layout), the sampler's sigmas for the PDD heads |
 | `MiniMaxH3ImageConditioning`, nodes_minimax_h3.py:673-747; `ResizeImageMaskNode`'s scale_total_pixels and scale_to_multiple_cover, nodes_post_processing.py:356-416 | `minimax_h3_image.MiniMaxH3Image.edit`, `extra_conds`, `_source`, `_short_edge` | the edit template's source, sized once (4 MP, then the 32 grid, by area) for both copies, at a 1024 to 2048 short edge for ComfyUI's VAE, encoded after the text encoder (the VAE sizes its tiles to the free VRAM) |
 | `model_lora_keys_unet`, lora.py:425-434 | `minimax_h3_image.lora_keys` (both H3 adapters') | bare module paths, a single-head LoRA on head 0 of each PDD bank (video, and audio where there is one) |
 | model_detection.py:401-434 (the audio branch: `audio_latents_dim`) | `minimax_h3.detect` | MiniMax H3's settings off its file, over the image branch's |
-| `MiniMaxH3` sampling settings, supported_models.py:986-1012; `ModelSamplingAV`, model_sampling.py:289-357 | `minimax_h3.sampling`, `minimax_h3.MiniMaxH3.audio_scale`, `memory_usage_factor` | flow at shift 12 with the default ×1000 multiplier, the audio carried at 12 / 3 |
-| `model_base.MiniMaxH3`, model_base.py:2226-2307; `BaseModel._apply_model`, model_base.py:221-263; `pack_latents` / `unpack_latents`, utils.py:1445-1465; `CFGGuider.sample`'s pack, samplers.py:1281-1284 | `minimax_h3.MiniMaxH3` | the model ComfyUI samples on the flat pack of the video and audio latents: the payload (token tags, keyframes and their latents, seed, audio scale, packed layout), the audio scaled in and out |
-| `MiniMaxH3ReferenceToVideo`, `MiniMaxH3AddGuide`, `_encode_ref_audio`, nodes_minimax_h3.py:87-95, :182-381; `vae_encode_crop_pixels` for the audio VAE, sd.py:1245-1267 | `minimax_h3.MiniMaxH3.reference_to_video`, `add_guide`, `_encode_audio` | the references (pictures to the output's area on the 32 grid, audio resampled to 32 kHz, cut to whole latent frames, stereo) and the guides (a frame center-cropped, an audio cut to what is left of the soundtrack) |
-| `MiniMaxH3.extra_conds`' refs, model_base.py:2254-2307 | `minimax_h3.MiniMaxH3.extra_conds` | `refs`, the references' video and audio latents after the keyframes', the layout with them |
+| `MiniMaxH3` sampling settings, supported_models.py:987-1013; `ModelSamplingAV`, model_sampling.py:289-357 | `minimax_h3.sampling`, `minimax_h3.MiniMaxH3.audio_scale`, `memory_usage_factor` | flow at shift 12 with the default ×1000 multiplier, the audio carried at 12 / 3 |
+| `model_base.MiniMaxH3`, model_base.py:2228-2309; `BaseModel._apply_model`, model_base.py:223-265; `pack_latents` / `unpack_latents`, utils.py:1445-1465; `CFGGuider.sample`'s pack, samplers.py:1281-1284 | `minimax_h3.MiniMaxH3` | the model ComfyUI samples on the flat pack of the video and audio latents: the payload (token tags, keyframes and their latents, seed, audio scale, packed layout), the audio scaled in and out |
+| `MiniMaxH3ReferenceToVideo`, `MiniMaxH3AddGuide`, `_encode_ref_audio`, nodes_minimax_h3.py:87-95, :182-381; `vae_encode_crop_pixels` for the audio VAE, sd.py:1250-1272 | `minimax_h3.MiniMaxH3.reference_to_video`, `add_guide`, `_encode_audio` | the references (pictures to the output's area on the 32 grid, audio resampled to 32 kHz, cut to whole latent frames, stereo) and the guides (a frame center-cropped, an audio cut to what is left of the soundtrack) |
+| `MiniMaxH3.extra_conds`' refs, model_base.py:2256-2309 | `minimax_h3.MiniMaxH3.extra_conds` | `refs`, the references' video and audio latents after the keyframes', the layout with them |
 | model_detection.py:714-750 | `seedvr2.detect` | SeedVR2's settings off its file: the 7B with separate or shared MM blocks, or the 3B |
-| `SeedVR2` sampling settings, supported_models.py:1865-1897; `ModelSamplingDiscreteFlow`, model_sampling.py:294-306 | `seedvr2.sampling`, `seedvr2.SeedVR2.memory_usage_factor` | flow at shift 1 and the default ×1000 multiplier; BASE's memory_usage_factor 2.0 |
-| `model_base.SeedVR2`, model_base.py:966-975; `BaseModel._apply_model`, model_base.py:221-263; `SeedVR2Conditioning`, nodes_seedvr.py:395-414 | `seedvr2.SeedVR2` | the model ComfyUI samples: the 17-channel `condition`, the stored positive conditioning as the context at cfg 1 (one branch) |
+| `SeedVR2` sampling settings, supported_models.py:1859-1891; `ModelSamplingDiscreteFlow`, model_sampling.py:294-306 | `seedvr2.sampling`, `seedvr2.SeedVR2.memory_usage_factor` | flow at shift 1 and the default ×1000 multiplier; BASE's memory_usage_factor 2.0 |
+| `model_base.SeedVR2`, model_base.py:968-977; `BaseModel._apply_model`, model_base.py:223-265; `SeedVR2Conditioning`, nodes_seedvr.py:395-414 | `seedvr2.SeedVR2` | the model ComfyUI samples: the 17-channel `condition`, the stored positive conditioning as the context at cfg 1 (one branch) |
 
 ### ComfyUI's sampler, behind a pipeline's scheduler
 
 An engine whose template samples otherwise than diffusers' schedulers do can take ComfyUI's
 KSampler instead (`comfy_sampler`): `adapter.FlowSampler` answers the scheduler calls a pipeline
 makes (`set_timesteps`, `timesteps`, `sigmas`, `step`), for a flow model. `samplers.py` and
-`k_diffusion/` are not vendored (they import most of ComfyUI); what it needs is mirrored (v0.45.4),
+`k_diffusion/` are not vendored (they import most of ComfyUI); what it needs is mirrored (v0.46.4),
 and checked against them bit for bit:
 
 | upstream | in adapter.py | what |
@@ -194,24 +194,28 @@ does. sd.py is not vendored (see above), so what it does for a text encoder is m
 
 | upstream | in offloader/ | what |
 |---|---|---|
-| `CLIP`, sd.py:246-310, :332-343, :408-439, :441-455, :471-476 | `adapter.CLIP` | the tokenizer, the model behind its patcher, the encode |
-| `llama_detect`, text_encoders/hunyuan_video.py:11-23 (sd.py:1877-1885 picks the file) | `adapter.llama_detect` | a Llama-family encoder's dtype and quantization |
+| `CLIP`, sd.py:249-314, :337-348, :413-444, :446-460, :476-481 | `adapter.CLIP` | the tokenizer, the model behind its patcher, the encode |
+| `llama_detect`, text_encoders/hunyuan_video.py:11-23 (sd.py:1889-1897 picks the file) | `adapter.llama_detect` | a Llama-family encoder's dtype and quantization |
 | `LoadImage`, nodes.py:1782-1789 | `adapter.load_image` | a PIL image as an IMAGE |
-| `load_text_encoder_state_dicts`, sd.py:1891-1899 | `adapter.load_clip_sd`, `adapter.qwen3vl_sd` | the file's renames, a Qwen3-VL file's prefixes |
-| the krea2 branch, sd.py:2084-2087 | `krea2.TextEncoder` | Krea 2's model and tokenizer |
-| the qwen_image branch, sd.py:2023-2032; `TextEncodeQwenImageEditPlus`, nodes_qwen.py:75-109 | `qwen_image.TextEncoder` | Qwen-Image's, the prompt with each image at about 384x384 |
-| sd.py:2108-2111; `TextEncodeQwenImage21`, nodes_qwen.py:144-180 | `qwen_image21.TextEncoder` | Qwen-Image 2.1's, the prompt with its images |
-| sd.py:1844-1853, :2046-2062 | `flux2.TextEncoder` | FLUX.2's, Qwen3 4B or 8B by its width |
-| sd.py:2088-2091 | `flux3.TextEncoder` | FLUX.3's Qwen3-VL-4B |
-| sd.py:2046-2052 | `lumina2.TextEncoder` | Z-Image's Qwen3 4B |
-| sd.py:2066-2070 | `moss_image.TextEncoder` | MOSS-Image's Qwen3.5 9B |
-| sd.py:1841-1843, :2126-2128; `MiniMaxH3ImageConditioning`, nodes_minimax_h3.py:736-739 | `minimax_h3_image.TextEncoder` | H3's Qwen3-VL 32B, the prompt after each picture labeled "Picture n: ", seen at a 1024 short edge, and its token tags |
+| `load_text_encoder_state_dicts`, sd.py:1904-1912 | `adapter.load_clip_sd`, `adapter.qwen3vl_sd` | the file's renames, a Qwen3-VL file's prefixes |
+| the krea2 branch, sd.py:2104-2107 | `krea2.TextEncoder` | Krea 2's model and tokenizer |
+| the qwen_image branch, sd.py:2039-2048; `TextEncodeQwenImageEditPlus`, nodes_qwen.py:75-109 | `qwen_image.TextEncoder` | Qwen-Image's, the prompt with each image at about 384x384 |
+| sd.py:2128-2131; `TextEncodeQwenImage21`, nodes_qwen.py:144-180 | `qwen_image21.TextEncoder` | Qwen-Image 2.1's, the prompt with its images |
+| sd.py:1856-1865, :2062-2078 | `flux2.TextEncoder` | FLUX.2's, Qwen3 4B or 8B by its width |
+| sd.py:2108-2111 | `flux3.TextEncoder` | FLUX.3's Qwen3-VL-4B |
+| sd.py:2062-2068 | `lumina2.TextEncoder` | Z-Image's Qwen3 4B |
+| sd.py:2082-2086 | `moss_image.TextEncoder` | MOSS-Image's Qwen3.5 9B |
+| sd.py:1853-1855, :2146-2148; `MiniMaxH3ImageConditioning`, nodes_minimax_h3.py:736-739 | `minimax_h3_image.TextEncoder` | H3's Qwen3-VL 32B, the prompt after each picture labeled "Picture n: ", seen at a 1024 short edge, and its token tags |
 | `MiniMaxH3ImageToVideo`'s encode, nodes_minimax_h3.py:172-173 | `minimax_h3.TextEncoder` | the keyframes as the node sizes them, labeled "<Picture n>: " (the tokenizer's default) |
 | `MiniMaxH3ReferenceToVideo`'s encode, nodes_minimax_h3.py:374 | `minimax_h3.TextEncoder` (`items`) | the references presented as `<Picture i>` / `<Audio j>` (`minimax_ref_items`) |
 | `LoadAudio`'s load, nodes_audio.py:360-396, :398-430 | `adapter.load_audio` | an audio file decoded with PyAV to float32 PCM |
-| `text_encoder_dtype`'s flags (`--bf16-text-enc` and kin), model_management.py:1249-1264 | `adapter.CLIP`'s `dtype`, a text encoder spec's `"dtype"` (`load_pipe_comfy`) | one encoder in the dtype a flag would set for all |
-| `--disable-pinned-memory`, cli_args.py:207, read at model_management.py:1639-1652 | `adapter`'s import (`OFFLOADER_DISABLE_PINNED_MEMORY=1`) | no pinned host copy of the weights, the flag set before model_management imports |
+| `text_encoder_dtype`'s flags (`--bf16-text-enc` and kin), model_management.py:1245-1260 | `adapter.CLIP`'s `dtype`, a text encoder spec's `"dtype"` (`load_pipe_comfy`) | one encoder in the dtype a flag would set for all |
+| `--disable-pinned-memory`, cli_args.py:207, read at model_management.py:1631-1644 | `adapter`'s import (`OFFLOADER_DISABLE_PINNED_MEMORY=1`) | no pinned host copy of the weights, the flag set before model_management imports |
 | `SDPA_BACKEND_PRIORITY`, ops.py:68-73, as the experimental H3's cudnn_attention.py node reorders it | `adapter.BaseModel.attention` (every model adapter) | cuDNN ahead of flash for one generation (turboCLI's `attention=cudnn`), restored after |
+
+Not mirrored: a tokenizer embedded in a file's metadata, which `load_clip` hands the encoder as
+`tokenizer_data` since v0.46 (`*_tokenizer_json`, sd.py:1730-1734). None of the engines' text
+encoder files carries one, so `CLIP` passes `tokenizer_data={}` as before.
 
 A Krea 2 edit runs the forward of the comfyui-krea2edit node pack (v2.0.0, Apache-2.0,
 `__init__.py`), what a ComfyUI user runs for it, on the path its `fit` mode takes. Re-sync it
@@ -254,12 +258,12 @@ images and speed against ComfyUI's on the same files and template graph.
 | `pinned_memory` internals | `adapter.install_pin_rollback_guard` | survive a transient `HostBuffer.truncate` failure, keeping ComfyUI's own recovery |
 | the SDPA body in `comfy/ops.py` (:58-109) | `adapter.use_comfy_attention` | diffusers' attention through a copy of it |
 | `pre_run` before sampling (`comfy/samplers.py`:1260); `cleanup`'s `current_patcher = None` after (`model_patcher.py`:1337-1338) | `prepare`; `_end_sampling` | a model declaring `current_patcher` gets its patcher for the run and drops it before the VAE decodes (Qwen-Image 2.1 frees its prefix cache) |
-| each node's `load_models_gpu` (CLIPTextEncode, KSampler's `prepare_sampling`, `comfy/sampler_helpers.py`:201) after the teardown marks pins inactive (`model_management.py`:1484) | `prepare`, the encode boundary in `_finalize_pipe` | the encoder loads at encode, the sampling models before sampling |
+| each node's `load_models_gpu` (CLIPTextEncode, KSampler's `prepare_sampling`, `comfy/sampler_helpers.py`:201) after the teardown marks pins inactive (`model_management.py`:1476) | `prepare`, the encode boundary in `_finalize_pipe` | the encoder loads at encode, the sampling models before sampling |
 | the per-node teardown in `execution.py` | `node_teardown`, `_end_sampling` | the sampler to VAE node boundary |
-| `VAE.decode` / `encode` casting their input to the VAE's dtype (e.g. sd.py:1279) | `_finalize_pipe` | a diffusers VAE gets its input in its own dtype, float32 latents from ComfyUI's models included |
+| `VAE.decode` / `encode` casting their input to the VAE's dtype (e.g. sd.py:1284) | `_finalize_pipe` | a diffusers VAE gets its input in its own dtype, float32 latents from ComfyUI's models included |
 | the sampler on the patcher's `load_device` (`CFGGuider.sample`, `comfy/samplers.py`:1243) | `_finalize_pipe` | the pipeline's `_execution_device` pinned to it, wherever its modules sit |
 | aimdo's `control.init` arguments in `main.py` | `pre_torch_init` | comfy-aimdo's allocator hooks before torch |
-| the `ModelPatcher` constructor (`fast_disk`, as sd.py:2408 passes it) | `adapter.build_dynamic_patcher` | the storage policy of the streamed files |
+| the `ModelPatcher` constructor (`fast_disk`, as sd.py:2429 passes it) | `adapter.build_dynamic_patcher` | the storage policy of the streamed files |
 | `PromptModelTracker` | `prepare` / `reclaim` | a generation is ComfyUI's prompt |
 
 ## The offloader's own glue: `offloader/comfy/__init__.py`
@@ -294,7 +298,9 @@ silently disabling fp8 and the kitchen RoPE.
 
 1. Copy the files of category 1 from the ComfyUI tag over `offloader/comfy/`
    (`git show <tag>:comfy/<file>`, `git archive <tag> comfy/<pkg>` for the packages), then check
-   `git diff --stat` matches upstream's own diff between the two tags.
+   `git diff --stat` matches upstream's own diff between the two tags. Compare a tree with
+   `diff --strip-trailing-cr`: the working copy's line endings are git's to set, so a plain
+   `cmp` flags files that did not change.
 2. Update the commits in this file, in `offloader/comfy/__init__.py` and in `README.md`, and the
    comfy-aimdo / comfy-kitchen versions in turboCLI `bash/turbo/build.sh`, along with the torch /
    torchvision / torchaudio the reference ComfyUI install runs.
@@ -310,8 +316,13 @@ silently disabling fp8 and the kitchen RoPE.
    import comfy.model_patcher, comfy.ops, comfy.utils, comfy.model_prefetch, \
    comfy.memory_management as m; print('import OK; aimdo_enabled=', m.aimdo_enabled)"
    ```
+   On a GPU: ComfyUI's device probe fails without an NVIDIA driver, whatever the flags. On
+   Modal, `test/modal.sh exec --gpu 'cd /opt/sky/gg.omega/turbo/backend && ../.venv/bin/python
+   -c "..."'` runs them on the working trees.
 5. Diff the upstream code listed in category 3 between the two tags, port any change into
-   `offloader/` and update the cited line numbers, here, in comments and in `implementation.md`.
+   `offloader/` and update the cited line numbers, here, in comments and in `implementation.md`:
+   `python tests/cite_map.py <old ComfyUI> <new ComfyUI> [--apply] <file>...` re-points them and
+   flags the ranges to read by hand.
 6. Verify on CUDA at 512² (seed 42), keeping runs short: flux2-4b, comfy-krea2-turbo and (CPU)
    flux2-4b give the same md5 before and after, unless upstream changed numerics on purpose;
    then compare against the ComfyUI install at the same tag, same files and template graph. For

@@ -17,13 +17,13 @@
 #   ComfyUI's MiniMax H3, the audio-video model, behind the calls a pipeline makes. The
 #   transformer is ComfyUI's own (comfy/ldm/minimax/model.py, vendored), and so are the text
 #   encoder and the two VAEs. What ComfyUI keeps around them is mirrored here, citing its lines
-#   (v0.45.4):
+#   (v0.46.4):
 #
 #     - model_detection.py:401-434, the settings read off the file, its audio branch (detect);
-#     - supported_models.MiniMaxH3 (supported_models.py:986-1012) with ModelSamplingAV
+#     - supported_models.MiniMaxH3 (supported_models.py:987-1013) with ModelSamplingAV
 #       (model_sampling.py:289-357): flow sampling at shift 12, ModelSamplingDiscreteFlow's
 #       multiplier, the audio stream carried at audio_scale = shift / audio_shift (sampling);
-#     - model_base.MiniMaxH3 and _apply_model (model_base.py:221-263, 2226-2307), the model ComfyUI
+#     - model_base.MiniMaxH3 and _apply_model (model_base.py:223-265, 2226-2307), the model ComfyUI
 #       samples on the flat pack of the video and audio latents (samplers.py:1281-1284), with
 #       MiniMaxH3ImageToVideo's keyframes (nodes_minimax_h3.py:150-179) at cfg 1, one branch
 #       (MiniMaxH3, over adapter.BaseModel);
@@ -72,14 +72,14 @@ def _resize(image, width, height, crop):
 
 
 def _encode(vae, image):
-    """VAE.encode of an IMAGE (sd.py:1513-1562): in [-1, 1], one frame, its latent in float32 where
+    """VAE.encode of an IMAGE (sd.py:1518-1567): in [-1, 1], one frame, its latent in float32 where
     the IMAGE is."""
     return vae.encode(image.movedim(-1, 1).unsqueeze(2) * 2.0 - 1.0).latent_dist.mode()
 
 
 def _encode_audio(audio_vae, audio):
     """_encode_ref_audio (nodes_minimax_h3.py:87-95): the AUDIO resampled to the VAE's rate, then
-    encoded as VAE.encode takes it, vae_encode_crop_pixels (sd.py:1245-1267) cutting it to a
+    encoded as VAE.encode takes it, vae_encode_crop_pixels (sd.py:1250-1272) cutting it to a
     whole number of latent frames, centered, and to the VAE's 2 channels, a mono one repeated;
     its latent and length."""
     waveform, rate = audio["waveform"], audio["sample_rate"]
@@ -110,7 +110,7 @@ class MiniMaxH3(adapter.BaseModel):
     """model_base.MiniMaxH3 around ComfyUI's transformer: the flat pack of the video
     (1, 24, t, h, w) and audio (1, 32, 2, t) latents, the sigma × 1000 as its timestep, and the
     conditions extra_conds made once for the generation. Its forward is _apply_model's
-    (model_base.py:221-263): the pack cast to the compute dtype and split into its two latents,
+    (model_base.py:223-265): the pack cast to the compute dtype and split into its two latents,
     ComfyUI's transformer run on them, its two outputs packed back in float32 as ComfyUI samples
     in."""
 
@@ -173,7 +173,7 @@ class MiniMaxH3(adapter.BaseModel):
         keyframes.append(keyframe)
 
     def extra_conds(self, context, tags, keyframes, shapes, seed, device, refs=None):
-        """MiniMaxH3.extra_conds (model_base.py:2254-2307) for latents of `shapes` (the video's and
+        """MiniMaxH3.extra_conds (model_base.py:2256-2309) for latents of `shapes` (the video's and
         the audio's): the text through the condition projection and the token refiner once, and
         the payload (the token tags, the keyframes, the references, their latents, KSampler's seed,
         the audio scale, the packed layout). Before sampling, as ComfyUI makes them."""
@@ -187,7 +187,7 @@ class MiniMaxH3(adapter.BaseModel):
             payload["keyframes"] = keyframes
         if refs:
             payload["refs"] = refs
-        # _cond_latents (model_base.py:2302-2307): the keyframes' latents, then the references'
+        # _cond_latents (model_base.py:2304-2309): the keyframes' latents, then the references'
         refs = refs or []
         payload["cond_video_latents"] = [kf["latent"] for kf in keyframes if "latent" in kf] \
             + [r["latent"] for r in refs if "latent" in r]

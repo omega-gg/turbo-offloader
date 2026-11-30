@@ -17,10 +17,10 @@
 #   ComfyUI's Qwen-Image 2.1, behind the call diffusers' QwenImage21Pipeline makes. The
 #   transformer is ComfyUI's own (comfy/ldm/qwen_image21/model.py, vendored), so its fused kernels,
 #   its per-block prefetch and its prefix K/V cache come with each re-sync. What ComfyUI keeps
-#   around it is mirrored here, citing its lines (v0.45.4):
+#   around it is mirrored here, citing its lines (v0.46.4):
 #
-#     - model_detection.py:991-1010, the settings read off the file (detect);
-#     - model_base.QwenImage21 (model_base.py:2825-2879), the model ComfyUI samples
+#     - model_detection.py:993-1012, the settings read off the file (detect);
+#     - model_base.QwenImage21 (model_base.py:2743-2797), the model ComfyUI samples
 #       (QwenImage21, over qwen_image.QwenImage as ComfyUI's is, with its LoRA keys);
 #     - ModelPatcher.writable_models around sampling (samplers.py:1237,
 #       model_patcher.py:1408-1417), opened on a run's first forward, once its conditioning is
@@ -40,7 +40,7 @@ import comfy.text_encoders.qwen_image21
 
 
 def detect(sd):
-    """model_detection.py:991-1010 (no key prefix): the transformer's settings off its file."""
+    """model_detection.py:993-1012 (no key prefix): the transformer's settings off its file."""
     head_dim = sd["transformer_blocks.0.attn.norm_q.weight"].shape[0]
     inner_dim = sd["img_in.weight"].shape[0]
     gate_up = sd.get("transformer_blocks.0.img_mlp.gate_up.weight", None)
@@ -67,7 +67,7 @@ class QwenImage21(qwen_image.QwenImage):
     QwenImage21Pipeline calls its own: packed latent tokens (the references, then the target) and
     the text encoder's output with a slot per reference image. It answers what the pipeline reads
     off its transformer (transformer_blocks, cache_context), and its forward is _apply_model's
-    (model_base.py:221-263): the latents and conditioning cast to the compute dtype, ComfyUI's
+    (model_base.py:223-265): the latents and conditioning cast to the compute dtype, ComfyUI's
     transformer run on them, its output in float32 as ComfyUI samples in. The pipeline's own K/V
     cache goes unused: ComfyUI's transformer keeps its prefix itself."""
 
@@ -82,7 +82,7 @@ class QwenImage21(qwen_image.QwenImage):
         return self.diffusion_model.transformer_blocks
 
     def get_dynamic_vram__units(self):
-        # model_base.py:2829-2830
+        # model_base.py:2747-2748
         return list(self.diffusion_model.transformer_blocks), []
 
     @property
@@ -91,7 +91,7 @@ class QwenImage21(qwen_image.QwenImage):
 
     @current_patcher.setter
     def current_patcher(self, patcher):
-        # model_base.py:2836-2843: the prefix K/V cache lives for one sampling run. A run's end
+        # model_base.py:2754-2761: the prefix K/V cache lives for one sampling run. A run's end
         # closes what writable_models opened first, as samplers.py:1237 exits before cleanup.
         for _cache, stack in self._writable.values():
             stack.close()
@@ -109,7 +109,7 @@ class QwenImage21(qwen_image.QwenImage):
         yield
 
     def _get_writable(self, context, ref_latents, batch, device, transformer_options):
-        """get_writable_model (model_base.py:2845-2872) for the cond of this cache context, entered
+        """get_writable_model (model_base.py:2763-2790) for the cond of this cache context, entered
         as writable_models does (model_patcher.py:1408-1417) and kept until the run ends."""
         if self._context in self._writable:
             return self._writable[self._context][0]
@@ -187,7 +187,7 @@ class QwenImage21(qwen_image.QwenImage):
 
 
 class TextEncoder(adapter.CLIP):
-    """CLIPLoader of type qwen_image on ComfyUI's Qwen3-VL-8B file (sd.py:2108-2111), and the
+    """CLIPLoader of type qwen_image on ComfyUI's Qwen3-VL-8B file (sd.py:2128-2131), and the
     encode TextEncodeQwenImage21 runs (nodes_qwen.py:144-180)."""
 
     def __init__(self, path):

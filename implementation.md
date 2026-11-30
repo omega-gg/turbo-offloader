@@ -178,7 +178,7 @@ Diffusers runs some ops on slower kernels than ComfyUI. Copied from ComfyUI, not
   stays bf16 (mmap — no load-time cast, so no RAM blow-up), compute runs fp16. ComfyUI enforces
   this *inside* its native model; the diffusers model doesn't, so we reproduce the same dtype
   discipline from outside via forward hooks, each mirroring a specific comfy cast:
-    - input cast ← `model_base.py:211` (`xc = xc.to(dtype)`);
+    - input cast ← `model_base.py:213` (`xc = xc.to(dtype)`);
     - **per-leaf input cast** ← `lumina/model.py:859` (`t_embedder(..., dtype=x.dtype)`) — the
       crux: diffusers computes the time-embed/adaLN in fp32, so `norm(x) * scale` promotes to fp32
       and `cast_bias_weight` then casts weights to fp32, dropping every matmul onto the fp32
@@ -500,7 +500,7 @@ Read with care:
 ## The node boundary (`node_teardown`)
 
 - **Each node loads its own model.** ComfyUI's teardown also marks every model's pins inactive
-  (`reset_cast_buffers`, `model_management.py:1484`), and only the next node's `load_models_gpu`
+  (`reset_cast_buffers`, `model_management.py:1476`), and only the next node's `load_models_gpu`
   marks its model active again; CLIPTextEncode loads the encoder, KSampler the sampling models
   (`prepare_sampling`). Loading all of them once in `prepare` left the transformer as inactive as
   the encoder while sampling, so on the 4 GB card (Qwen-Image 2.1, 1024×768) it held 4.1-6.0 of its
@@ -537,9 +537,9 @@ Read with care:
 - **The sampler→VAE boundary (`install_tiled_vae_fallback`) — krea2 1600×1200 OOM'd + aborted.**
   Same bug class at the pipeline's other seam: ComfyUI's KSampler node ENDS before VAEDecode, so
   the teardown has run and `VAE.decode` then hands its working-memory estimate to
-  `load_models_gpu(memory_required=memory_used_decode(...))` (comfy/sd.py:1369-1371), whose guts
+  `load_models_gpu(memory_required=memory_used_decode(...))` (comfy/sd.py:1374-1376), whose guts
   are `free_memory(max(inference_memory, memory_required + extra_reserved_memory()))`
-  (model_management.py:944,1001) — the DiT is evicted through free_memory's CONTROLLED path before
+  (model_management.py:940,997) — the DiT is evicted through free_memory's CONTROLLED path before
   the VAE's first kernel. A diffusers pipeline calls `vae.decode` inside the same `__call__`: the
   DiT stayed pinned (measured: 2.66 GB held, 0 free) and a 1600×1200 decode died after all 8 steps
   — and both halfway fixes crash: without the pre-free, the OOM poisons the context and even the
@@ -547,10 +547,10 @@ Read with care:
   watermark reset, the first cudnn workspace request evicts on demand INSIDE the allocator and
   aborts on the VAE's first conv3d. Fix, comfy verbatim: at `vae.decode`/`encode`,
   `node_teardown()` + the `memory_used` estimate (comfy's own Wan-2.1 / AutoencoderKL constants,
-  sd.py:886-887 / :505-506, keyed only off tensor rank) + `free_memory`, then comfy's OOM fallback
-  (sd.py:1403-1410: `raise_non_oom`, warn, flag-retry OUTSIDE the except so the exception's tensor
+  sd.py:891-892 / :510-511, keyed only off tensor rank) + `free_memory`, then comfy's OOM fallback
+  (sd.py:1408-1415: `raise_non_oom`, warn, flag-retry OUTSIDE the except so the exception's tensor
   refs can gc, tiled via diffusers' `enable_tiling`: the same 256px/64px tile comfy starts from,
-  sd.py:1426-1427, though since v0.39 comfy then resizes a 3D tile to its VRAM budget). Result:
+  sd.py:1431-1432, though since v0.39 comfy then resizes a 3D tile to its VRAM budget). Result:
   krea2 1600×1200 decodes clean — untiled, the fallback never even fires — and z-image stays
   bit-identical. A VAE may carry its own estimates, as comfy's VAE class does
   (`memory_used_decode` / `memory_used_encode(shape, dtype)`). When even that cannot be freed, the
@@ -715,6 +715,17 @@ Read with care:
   comfy-krea2-turbo gave two images on the old stack alone, the new stack's one among them, the
   run-order caution above: under the same conditions both stacks match. Those runs were on v0.45.0;
   v0.45.1 to v0.45.4 change nothing the offloader copies or mirrors (partner nodes only).
+- **v0.46 re-sync (v0.45.4 → v0.46.4, comfy-aimdo and comfy-kitchen unchanged, torch
+  unchanged).** Seven vendored files changed upstream (`cli_args.py`, `model_management.py`,
+  `model_patcher.py`, `ops.py`, `sd1_clip.py`, `text_encoders/llama.py`,
+  `text_encoders/qwen35.py`: DirectML gone, buffer backups keeping their owner, Qwen3.5's tokens
+  read off its vocabulary, the same ids as before) and none joins the copy. Nothing to port: the
+  mirrored lines only moved, re-pointed with a line map of the two tags (`difflib`, a range
+  that crosses a change or lands on a repeated block checked by hand). Not mirrored: a
+  tokenizer embedded in a file's metadata, which none of the engines' text encoders carries
+  (resync.md). On the L40S at 1024, comfy-flux2-4b, comfy-moss-image and comfy-minimax-h3-image
+  are `SAME` as their references on both sides, turbo's H3-Image identical to ComfyUI v0.46.4's;
+  single runs, so their timings say nothing (`doc/COMFYUI_046_RESYNC_PLAN.md`).
 - **ComfyUI's own models: Qwen-Image 2.1, FLUX.3, Krea 2, FLUX.2, Z-Image, Qwen-Image and
   MOSS-Image (v0.45.4).** An engine names ComfyUI's model instead of building a diffusers one
   (`transformer["model"]`), and its adapter runs ComfyUI's transformer (vendored with what it
@@ -749,7 +760,7 @@ Read with care:
   (`handles_tiling`). A stock repo may keep its diffusers transformer elsewhere than
   `transformer/` (MiniMax-H3-Image's `transformer_diffusers`): the pipeline names it
   (`transformer_folder`) and `load_pipe` streams it from there. `load_comfy_single_file`
-  archives the model's dtypes as it builds it, as model_base does (model_base.py:197): the patcher
+  archives the model's dtypes as it builds it, as model_base does (model_base.py:199): the patcher
   loads a file's tensor in its layer's archived dtype, so a float32 bias in a bf16 layer is bf16,
   as in ComfyUI. Without it MiniMax-H3-Image's float32 biases stayed float32, a 2e-3 difference
   its 6 steps turned into another picture (20 dB against ComfyUI, bit-identical with it).

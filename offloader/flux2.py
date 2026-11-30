@@ -16,14 +16,14 @@
 #
 #   ComfyUI's FLUX.2, behind the call diffusers' Flux2KleinPipeline makes. The transformer is
 #   ComfyUI's own (comfy/ldm/flux/model.py, vendored), and so is the text encoder. What ComfyUI
-#   keeps around them is mirrored here, citing its lines (v0.45.4):
+#   keeps around them is mirrored here, citing its lines (v0.46.4):
 #
 #     - model_detection.py:273-329, :359-362, the settings read off the file (detect);
-#     - Flux.process_unet_state_dict, supported_models.py:756-763 (process);
-#     - model_base.Flux2 and Flux (model_base.py:996-1126), the model ComfyUI samples (Flux2,
+#     - Flux.process_unet_state_dict, supported_models.py:757-764 (process);
+#     - model_base.Flux2 and Flux (model_base.py:998-1128), the model ComfyUI samples (Flux2,
 #       over adapter.BaseModel);
 #     - model_lora_keys_unet's entries for it (lora.py:276-290, lora_keys);
-#     - CLIPLoader of type flux2 on a Qwen3 file (sd.py:1844-1853, :2046-2062, TextEncoder).
+#     - CLIPLoader of type flux2 on a Qwen3 file (sd.py:1856-1865, :2062-2078, TextEncoder).
 #
 #==================================================================================================
 
@@ -63,7 +63,7 @@ def detect(sd):
 
 
 def process(sd):
-    """Flux.process_unet_state_dict (supported_models.py:756-763): the QK norms' scales are
+    """Flux.process_unet_state_dict (supported_models.py:757-764): the QK norms' scales are
     weights."""
     out = {}
     for k, v in sd.items():
@@ -77,8 +77,8 @@ class Flux2(adapter.BaseModel):
     """model_base.Flux2 around ComfyUI's transformer, called the way diffusers' Flux2KleinPipeline
     calls its own: packed latent tokens with their (t, h, w, l) ids, the target at t 0 and each
     reference after it, and the text encoder's output. Its forward is _apply_model's
-    (model_base.py:221-263) with Flux2's conditions: the text left-padded to 512 tokens
-    (model_base.py:1118-1126) and Flux's guidance of 3.5 (:1057-1059), which a model without a
+    (model_base.py:223-265) with Flux2's conditions: the text left-padded to 512 tokens
+    (model_base.py:1120-1128) and Flux's guidance of 3.5 (:1057-1059), which a model without a
     guidance embed ignores."""
 
     def __init__(self, diffusion_model, config, dtype):
@@ -138,7 +138,7 @@ class Flux2(adapter.BaseModel):
 
 class TextEncoder(adapter.CLIP):
     """CLIPLoader of type flux2 on a Qwen3 4B or 8B file, told apart by its width as
-    detect_te_model does (sd.py:1844-1853, :2046-2062); the pipeline encodes through
+    detect_te_model does (sd.py:1856-1865, :2062-2078); the pipeline encodes through
     CLIPTextEncode's `encode`."""
 
     def __init__(self, path):

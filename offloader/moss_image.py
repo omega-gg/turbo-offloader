@@ -16,16 +16,16 @@
 #
 #   ComfyUI's MOSS-Image, behind the call the official MOSS-Image pipeline makes. The transformer
 #   is ComfyUI's own (comfy/ldm/moss_image/model.py, vendored), and so is the text encoder. What
-#   ComfyUI keeps around them is mirrored here, citing its lines (v0.45.4):
+#   ComfyUI keeps around them is mirrored here, citing its lines (v0.46.4):
 #
-#     - model_detection.py:1050-1058, the settings read off the file (detect);
-#     - supported_models.MOSSImage (supported_models.py:2062-2093): its process_unet_state_dict
+#     - model_detection.py:1052-1060, the settings read off the file (detect);
+#     - supported_models.MOSSImage (supported_models.py:2056-2087): its process_unet_state_dict
 #       (_process), its sampling settings (SHIFT);
-#     - model_base.MOSSImage (model_base.py:2947-2976), the model ComfyUI samples (MOSSImage, over
+#     - model_base.MOSSImage (model_base.py:2865-2894), the model ComfyUI samples (MOSSImage, over
 #       adapter.BaseModel), with SkipLayerGuidanceDiTSimple's skipped blocks
 #       (nodes_slg.py:116-151);
 #     - model_lora_keys_unet's entries for it (lora.py:361-371, lora_keys);
-#     - CLIPLoader of type moss_image on a Qwen3.5 9B file (sd.py:2066-2070, TextEncoder);
+#     - CLIPLoader of type moss_image on a Qwen3.5 9B file (sd.py:2082-2086, TextEncoder);
 #     - TextEncodeMOSSImageEdit in its Moss-Image-Edit format (nodes_moss_image.py:95-149) on a
 #       source ImageScaleToTotalPixels sized (nodes_post_processing.py:249-258): MOSSImage.edit.
 #
@@ -40,7 +40,7 @@ import comfy.ldm.moss_image.model as moss_image
 import comfy.text_encoders.moss_image
 import comfy.utils
 
-# supported_models.py:2067-2070: the flow shift ComfyUI samples MOSS-Image with (multiplier 1.0,
+# supported_models.py:2061-2064: the flow shift ComfyUI samples MOSS-Image with (multiplier 1.0,
 # the model takes the sigma as its timestep).
 SHIFT = 5.0
 
@@ -50,7 +50,7 @@ _METHOD = "index_timestep_zero_text_start"
 
 
 def detect(sd):
-    """model_detection.py:1050-1058 (no key prefix): the transformer's settings off its file."""
+    """model_detection.py:1052-1060 (no key prefix): the transformer's settings off its file."""
     dim = sd["shared_block_modulation.weight"].shape[0] // 6
 
     return {"image_model": "moss_image", "dim": dim,
@@ -60,7 +60,7 @@ def detect(sd):
 
 
 def _process(sd):
-    """process_unet_state_dict (supported_models.py:2082-2084)."""
+    """process_unet_state_dict (supported_models.py:2076-2078)."""
     sd.pop("rope.bands", None)
     return sd
 
@@ -77,7 +77,7 @@ def _scale(image, megapixels, steps):
 
 
 def _encode(vae, image):
-    """VAE.encode (sd.py:1513-1562) on an IMAGE, through ComfyUI's own FLUX.2 VAE (comfy_vae): its
+    """VAE.encode (sd.py:1518-1567) on an IMAGE, through ComfyUI's own FLUX.2 VAE (comfy_vae): its
     latent, the 2x2 patches batch-normalized, as Flux2's process_latent_in leaves it."""
     return vae.encode(image.movedim(-1, 1).mul(2).sub(1)).latent_dist.mode()
 
@@ -91,7 +91,7 @@ class MOSSImage(adapter.BaseModel):
     """model_base.MOSSImage around ComfyUI's transformer, called the way the official pipeline
     calls its own: the (b, 128, h, w) latent, the sigma as its timestep, the text encoder's
     output and the blocks its uncond pass skips. Its forward is _apply_model's
-    (model_base.py:221-263): the latents and conditioning cast to the compute dtype, ComfyUI's
+    (model_base.py:223-265): the latents and conditioning cast to the compute dtype, ComfyUI's
     transformer run on them with the references of `edit`, its output in float32 as ComfyUI
     samples in."""
 
@@ -113,7 +113,7 @@ class MOSSImage(adapter.BaseModel):
             self._refs = self._ref_kv = None
 
     def extra_conds(self, device):
-        """extra_conds' ref_kv (model_base.py:2966-2974): the references' keys and values, once
+        """extra_conds' ref_kv (model_base.py:2884-2892): the references' keys and values, once
         for cond and uncond, before sampling as ComfyUI computes them (the first forward
         otherwise)."""
         if self._refs is not None and self._ref_kv is None:
@@ -163,7 +163,7 @@ class MOSSImage(adapter.BaseModel):
 
 
 class TextEncoder(adapter.CLIP):
-    """CLIPLoader of type moss_image on ComfyUI's Qwen3.5 9B file (sd.py:2066-2070); the pipeline
+    """CLIPLoader of type moss_image on ComfyUI's Qwen3.5 9B file (sd.py:2082-2086); the pipeline
     encodes through CLIPTextEncode's `encode` (TextEncodeMOSSImageEdit's too, its images going to
     the VAE only)."""
 

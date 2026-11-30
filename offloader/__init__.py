@@ -383,7 +383,7 @@ def _finalize_pipe(p, patchers, load_device, cpu_stream, compute_dtype):
         p.encode_prompt = _encode_on_te
 
     # ComfyUI's sampler->VAE node boundary (DiT VBAR residency becomes evictable before the VAE
-    # needs VRAM) + its OOM fallback: regular decode/encode, retry tiled (comfy/sd.py:1403).
+    # needs VRAM) + its OOM fallback: regular decode/encode, retry tiled (comfy/sd.py:1408).
     # KSampler ends before VAEDecode; a reference's VAEEncode runs before sampling starts.
     adapter.install_tiled_vae_fallback(
         p, node_boundary=lambda kind: _end_sampling(p) if kind == "decoding" else node_teardown())

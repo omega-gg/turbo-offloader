@@ -45,7 +45,7 @@ import torch
 # ComfyUI's model_management runs get_torch_device() at IMPORT (module level); with cpu_state's
 # default of GPU that calls torch.cuda.current_device(), which asserts "Torch not compiled with
 # CUDA enabled" on a CPU-only build. ComfyUI avoids this because a CPU user passes `--cpu` (->
-# args.cpu -> cpu_state=CPU, model_management.py:158). We parse no argv, so set args.cpu ourselves
+# args.cpu -> cpu_state=CPU, model_management.py:142). We parse no argv, so set args.cpu ourselves
 # when there is no GPU at all, BEFORE model_management imports -- then it initialises cpu_state=CPU
 # and never touches torch.cuda.
 from comfy.cli_args import args as _cli_args  # noqa: E402
@@ -54,7 +54,7 @@ _mps = getattr(torch.backends, "mps", None)
 if not torch.cuda.is_available() and not (_mps is not None and _mps.is_available()):
     _cli_args.cpu = True
 
-# ComfyUI's --disable-pinned-memory (cli_args.py:207, model_management.py:1639-1652), read when
+# ComfyUI's --disable-pinned-memory (cli_args.py:207, model_management.py:1631-1644), read when
 # model_management imports: no pinned host copy of the weights. For a GPU that holds the whole
 # model: half the RAM, the same output. OFFLOADER_DISABLE_PINNED_MEMORY=1 sets it.
 if os.environ.get("OFFLOADER_DISABLE_PINNED_MEMORY") == "1":
@@ -620,12 +620,12 @@ def mixed_precision_operations(compute_dtype, load_device, quant_config):
 def load_comfy_single_file(build, weight_file, load_device, dtype, compute_dtype=None,
                            dynamic=True, process=None):
     """A model of ComfyUI's own (vendored under comfy/ldm/) from its single file (or a model's
-    shards, a list of files), as sd.py's load_diffusion_model_state_dict does (sd.py:2460-2555,
-    v0.45.4): mmap the file, inject its quant markers (convert_old_quants), detect its
+    shards, a list of files), as sd.py's load_diffusion_model_state_dict does (sd.py:2482-2577,
+    v0.46.4): mmap the file, inject its quant markers (convert_old_quants), detect its
     quantization, pick ComfyUI's ops for it, build the model through `build(sd, operations)`
-    (model_base.py:184-187) and load the file's weights (load_model_weights, sd.py:2548-2551):
+    (model_base.py:186-189) and load the file's weights (load_model_weights, sd.py:2570-2573):
     a dynamic patcher's model takes the file's tensors as they are, any other copies them into
-    its `dtype`, the storage one (sd.py:2529-2538: fp32 on a CPU, unless streamed), computing in
+    its `dtype`, the storage one (sd.py:2551-2560: fp32 on a CPU, unless streamed), computing in
     `compute_dtype` (manual_cast) where it differs. `process` is the model's
     process_unet_state_dict, run after the quant markers. Returns (model, unexpected_keys)."""
     files = as_files(weight_file)
@@ -654,7 +654,7 @@ def load_comfy_single_file(build, weight_file, load_device, dtype, compute_dtype
     model = build(sd, operations)
     model.requires_grad_(False)
     model.eval()
-    # model_base.py:197: each tensor's dtype as built, which the patcher casts the file's to when
+    # model_base.py:199: each tensor's dtype as built, which the patcher casts the file's to when
     # it loads it. A float32 file tensor in a layer built in the model's dtype (MiniMax-H3-Image's
     # float32 biases) is loaded in that dtype, as ComfyUI does, not kept in float32.
     mm.archive_model_dtypes(model)
@@ -690,8 +690,8 @@ def llama_detect(state_dict, prefix=""):
 
 
 def load_clip_sd(path):
-    """A text encoder's file (or shards) as load_clip reads it (sd.py:1717-1720), with
-    load_text_encoder_state_dicts' renames that apply to it (sd.py:1898-1899)."""
+    """A text encoder's file (or shards) as load_clip reads it (sd.py:1723-1727), with
+    load_text_encoder_state_dicts' renames that apply to it (sd.py:1911-1912)."""
     sd = {}
     for f in as_files(path):
         sd.update(comfy.utils.load_torch_file(f, safe_load=True))
@@ -703,7 +703,7 @@ def load_clip_sd(path):
 
 def qwen3vl_sd(sd):
     """The renames every Qwen3-VL branch of load_text_encoder_state_dicts makes
-    (sd.py:2067-2111)."""
+    (sd.py:2083-2131)."""
     return comfy.utils.state_dict_prefix_replace(sd, {"model.language_model.": "model.",
                                                       "model.visual.": "visual.",
                                                       "lm_head.": "model.lm_head."})
@@ -748,10 +748,10 @@ def load_audio(path):
 
 
 class CLIP:
-    """sd.py's CLIP (sd.py:246-310, :332-343, :408-439, :441-455, :471-476, v0.45.4) for a text
+    """sd.py's CLIP (sd.py:249-314, :337-348, :413-444, :446-460, :476-481, v0.46.4) for a text
     encoder of ComfyUI's own: its tokenizer, its model behind a patcher, and the encode its
     CLIPTextEncode runs. `clip` and `tokenizer` are the model's (its sd.py branch), `state_dict`
-    the file's, as load_text_encoder_state_dicts hands them over (sd.py:1887-2232)."""
+    the file's, as load_text_encoder_state_dicts hands them over (sd.py:1899-2252)."""
 
     def __init__(self, clip, tokenizer, state_dict, dtype=None):
         import comfy.hooks
@@ -759,7 +759,7 @@ class CLIP:
 
         load_device = mm.text_encoder_device()
         offload_device = mm.text_encoder_offload_device()
-        # text_encoder_dtype, or the dtype a --*-text-enc flag would set (model_management.py:1249)
+        # text_encoder_dtype, or the dtype a --*-text-enc flag would set (model_management.py:1245)
         dtype = dtype or mm.text_encoder_dtype(load_device)
         parameters = comfy.utils.calculate_parameters(state_dict)
 
@@ -842,7 +842,7 @@ def id_grids(ids, axis, scale=1.0):
 
 
 class BaseModel(torch.nn.Module):
-    """ComfyUI's BaseModel (model_base.py:174-276) around a transformer of its own, for one run
+    """ComfyUI's BaseModel (model_base.py:176-278) around a transformer of its own, for one run
     behind the call a diffusers pipeline makes: what the patcher reads off it (device, get_dtype,
     current_patcher), what the pipeline reads (config, dtype), and _apply_model's options. A
     model's adapter subclasses it with its forward (offloader/qwen_image21.py, flux3.py)."""
@@ -861,7 +861,7 @@ class BaseModel(torch.nn.Module):
         self._dtype = dtype
 
     def prepare_sampling(self, shape):
-        """sampler_helpers._prepare_sampling's load (v0.45.4, :188-201) for a latent of `shape`,
+        """sampler_helpers._prepare_sampling's load (v0.46.4, :188-201) for a latent of `shape`,
         with model_base.memory_required's estimate (:430-452), called right after the pipeline
         prepares its latents (_finalize_pipe), before the first step, as KSampler loads its model
         once the noise exists. The estimate makes room for the activations, the text encoder's
@@ -933,7 +933,7 @@ class BaseModel(torch.nn.Module):
         yield
 
     def transformer_options(self):
-        """_apply_model's (model_base.py:254-257)."""
+        """_apply_model's (model_base.py:256-259)."""
         patcher = self.current_patcher
         return {"prefetch_dynamic_vbars": patcher is not None and patcher.is_dynamic()}
 
@@ -952,7 +952,7 @@ class FlowSampler:
     """ComfyUI's KSampler for a flow model (ModelSamplingDiscreteFlow, CONST) behind the calls a
     pipeline makes on its scheduler: set_timesteps, then `timesteps` (what the model takes),
     `sigmas`, and a `step` per model output (the velocity), with the KSampler's `seed`. It mirrors,
-    citing v0.45.4:
+    citing v0.46.4:
 
       - ModelSamplingDiscreteFlow (model_sampling.py:289-336): the sigma table, percent_to_sigma;
       - the simple, normal and beta schedulers (samplers.py:645-708), the sigmas on the model's
@@ -1445,7 +1445,7 @@ def build_dynamic_patcher(model, load_device=None, offload_device=None, size=0):
     it transparently reroutes to a plain ModelPatcher (VBAR is GPU-only).
 
     fast_disk is ComfyUI's per-model storage policy: it passes
-    `comfy.storage.state_dict_fast_disk(sd)` (sd.py:2408), i.e. model_fast_disk over the files the
+    `comfy.storage.state_dict_fast_disk(sd)` (sd.py:2429), i.e. model_fast_disk over the files the
     weights come from. True (a fast NVMe) streams VBAR weights from the file instead of pinning
     them in host RAM. Our loaders record those files as `_offloader_files`."""
     import comfy.model_patcher as model_patcher
@@ -1478,7 +1478,7 @@ def _vae_memory_used(kind, shape, dtype):
 
 
 # -------------------------------------------------------------------------------------------------
-# ComfyUI's VAE, mirrored from comfy/sd.py (v0.45.4): the model sd.py builds for a file and the way
+# ComfyUI's VAE, mirrored from comfy/sd.py (v0.46.4): the model sd.py builds for a file and the way
 # its VAE class runs it. The model code itself is vendored (comfy/ldm/); what sd.py does around it
 # is copied here, each piece citing its sd.py lines, so a re-sync diffs those lines between the
 # two tags and ports any change (resync.md, category 3).
@@ -1487,11 +1487,11 @@ def _comfy_vae_model(sd, metadata=None):
     """sd.py's VAE.__init__ for the files an engine opts in with: the model, from the file's keys
     and metadata, and the settings sd.py gives it. Another file needs its sd.py branch added
     here."""
-    if "decoder.middle.0.residual.0.gamma" in sd:  # sd.py:846-887, the Wan VAEs
+    if "decoder.middle.0.residual.0.gamma" in sd:  # sd.py:851-892, the Wan VAEs
         wan22_layout = "decoder.upsamples.0.upsamples.0.residual.2.weight" in sd
         head = sd.get("decoder.head.2.weight", None)
         if wan22_layout and head is not None and head.ndim == 5 and head.shape[2] == 1:
-            # sd.py:849-859, the Qwen Image 2.1 VAE: Wan 2.2 layout, temporal kernel 1, RGBA.
+            # sd.py:854-864, the Qwen Image 2.1 VAE: Wan 2.2 layout, temporal kernel 1, RGBA.
             import comfy.ldm.wan.vae2_2
 
             output_channels = sd["decoder.head.2.weight"].shape[0]
@@ -1511,7 +1511,7 @@ def _comfy_vae_model(sd, metadata=None):
                 memory_used_decode=lambda shape, dtype: (900 * shape[2] * shape[3] * (16 * 16)
                                                          * mm.dtype_size(dtype)))
         if not wan22_layout:
-            # sd.py:872-887, the Wan 2.1 VAE (Qwen-Image, Krea 2).
+            # sd.py:877-892, the Wan 2.1 VAE (Qwen-Image, Krea 2).
             import comfy.ldm.wan.vae
 
             output_channels = sd["encoder.conv1.weight"].shape[1]
@@ -1533,7 +1533,7 @@ def _comfy_vae_model(sd, metadata=None):
                                                          * shape[3] * shape[4] * (8 * 8)
                                                          * mm.dtype_size(dtype)))
     if "bn.running_mean" in sd and "decoder.conv_in.weight" in sd:
-        # sd.py:678-716, the FLUX.2 VAE (its small decoder too) on sd.py's AutoencoderKL defaults
+        # sd.py:683-721, the FLUX.2 VAE (its small decoder too) on sd.py's AutoencoderKL defaults
         # (:509-519): the latent's 2x2 patches batch-normalized, 128 channels at 1/16.
         from comfy.ldm.models.autoencoder import AutoencoderKL, AutoencodingEngine
         from comfy.ldm.modules.diffusionmodules.model import fused_norm_served
@@ -1580,7 +1580,7 @@ def _comfy_vae_model(sd, metadata=None):
     if ("decoder.transformer_blocks.0.scale1" in sd and "decoder.proj_out.weight" in sd
             and sd["decoder.proj_out.weight"].shape[0] == 768
             and sd["decoder.x_embedder.weight"].shape[0] == 1024):
-        # sd.py:1050-1124, the MiniMax-H3-Image VAE: the H3 encoder with a single-frame 2D ViT
+        # sd.py:1055-1129, the MiniMax-H3-Image VAE: the H3 encoder with a single-frame 2D ViT
         # decoder, its latent statistics from the release, one frame of 24 channels at 1/16. It
         # tiles itself (handles_tiling) and decodes straight to [0, 1] (process_output is the
         # identity).
@@ -1620,7 +1620,7 @@ def _comfy_vae_model(sd, metadata=None):
             memory_used_encode=memory_used_encode, memory_used_decode=memory_used_decode)
     if "decoder.transformer_blocks.0.scale1" in sd and not (
             "decoder.proj_out.weight" in sd and sd["decoder.proj_out.weight"].shape[0] == 768):
-        # sd.py:1050-1125, the MiniMax H3 video VAE with its stock decoder: a causal 3D encoder and
+        # sd.py:1055-1130, the MiniMax H3 video VAE with its stock decoder: a causal 3D encoder and
         # a ViT decoder, 24 channels at 1/16, 17k+5 frames to 5k+2 latents, an int8 file through
         # ComfyUI's mixed-precision ops. It tiles itself (handles_tiling), streams its chunks into
         # the caller's buffer (comfy_has_chunked_io) and decodes straight to [0, 1]
@@ -1668,7 +1668,7 @@ def _comfy_vae_model(sd, metadata=None):
             downscale_index_formula=(4, 16, 16),
             memory_used_encode=memory_used_encode, memory_used_decode=memory_used_decode)
     if "pre_block.attn.zero_k_bias" in sd:
-        # sd.py:1127-1147, the MiniMax H3 audio VAE: a DAC encoder and a BigVGAN decoder, stereo at
+        # sd.py:1132-1152, the MiniMax H3 audio VAE: a DAC encoder and a BigVGAN decoder, stereo at
         # 32 kHz, 32 channels at 1/800, float32 only; the waveform as it comes (process_output is
         # the identity).
         import comfy.ldm.minimax.audio_vae
@@ -1683,7 +1683,7 @@ def _comfy_vae_model(sd, metadata=None):
                                                          220 * shape[-1] * 800 + 20_000_000)
                                                      * mm.dtype_size(dtype) * 1.03))
     if "decoder.up_blocks.2.upsamplers.0.upscale_conv.weight" in sd:
-        # sd.py:609-624, the SeedVR2 VAE: a causal 3D VAE, 16 channels at 1/8, its latent the
+        # sd.py:614-629, the SeedVR2 VAE: a causal 3D VAE, 16 channels at 1/8, its latent the
         # posterior mean scaled by format_encoded, loaded whole (disable_offload). It tiles itself
         # (handles_tiling) and estimates its own memory.
         import comfy.ldm.seedvr.vae
@@ -1732,14 +1732,14 @@ class ComfyVAE:
         return self.__dict__[name] if name in self.__dict__ else getattr(self.model, name)
 
     def _build(self):
-        # sd.py:1166-1188, the end of VAE.__init__.
+        # sd.py:1171-1193, the end of VAE.__init__.
         if "model" in self.__dict__:
             return
         # As VAELoader reads it (nodes.py:857), with its metadata: under VBAR the weights stay
         # file slices, not RAM.
         sd, metadata = comfy.utils.load_torch_file(self.__dict__.pop("_path"),
                                                    return_metadata=True)
-        # sd.py:503-505: a file in diffusers' layout, converted to ComfyUI's.
+        # sd.py:508-510: a file in diffusers' layout, converted to ComfyUI's.
         if ("decoder.up_blocks.2.upsamplers.0.upscale_conv.weight" not in sd
                 and "decoder.up_blocks.0.resnets.0.norm1.weight" in sd):
             from comfy.diffusers_convert import convert_vae_state_dict
@@ -1771,14 +1771,14 @@ class ComfyVAE:
         return self  # ComfyUI's model management places the model
 
     def decode(self, z, return_dict=True):
-        # sd.py:1360-1410: load through load_models_gpu with the estimate, tile straight away only
+        # sd.py:1365-1415: load through load_models_gpu with the estimate, tile straight away only
         # for a model declaring its estimate reliable, else try whole and tile on an OOM.
         from diffusers.models.autoencoders.vae import DecoderOutput
 
         import comfy.model_prefetch
 
         self._build()
-        framed = self.latent_dim == 2 and z.dim() == 5  # sd.py:1364 drops a 2D model's frame axis
+        framed = self.latent_dim == 2 and z.dim() == 5  # sd.py:1369 drops a 2D model's frame axis
         z = (z[:, :, 0] if framed else z).to(self.device, self.vae_dtype)
         do_tile = False
         with mm.cuda_device_context(self.device):
@@ -1794,7 +1794,7 @@ class ComfyVAE:
                             and memory_used > self.patcher.get_free_memory(self.device):
                         raise mm.OOM_EXCEPTION("decode estimate exceeds free memory")
                     if getattr(self.model, "comfy_has_chunked_io", False):
-                        # sd.py:1384-1394: the model writes each chunk into the output, there
+                        # sd.py:1389-1399: the model writes each chunk into the output, there
                         with comfy.model_prefetch.pause_malloc_graph():
                             x = torch.empty(self.model.decode_output_shape(z.shape),
                                             device=self.output_device,
@@ -1809,7 +1809,7 @@ class ComfyVAE:
                     do_tile = True
             if do_tile:
                 mm.soft_empty_cache()
-                if getattr(self, "handles_tiling", False):  # _decode_tiled_owned, sd.py:1301-1303
+                if getattr(self, "handles_tiling", False):  # _decode_tiled_owned, sd.py:1306-1308
                     x = self.model.decode_tiled(z)
                 elif self.latent_dim == 3:
                     x = self.decode_tiled_3d(z)
@@ -1820,7 +1820,7 @@ class ComfyVAE:
         return DecoderOutput(sample=x) if return_dict else (x,)
 
     def encode(self, x, return_dict=True):
-        # sd.py:1513-1562: the same memory steps; it encodes to the mean.
+        # sd.py:1518-1567: the same memory steps; it encodes to the mean.
         from diffusers.models.modeling_outputs import AutoencoderKLOutput
 
         self._build()
@@ -1844,14 +1844,14 @@ class ComfyVAE:
                     do_tile = True
             if do_tile:
                 mm.soft_empty_cache()
-                if getattr(self, "handles_tiling", False):  # _encode_tiled_owned, sd.py:1341-1344
+                if getattr(self, "handles_tiling", False):  # _encode_tiled_owned, sd.py:1346-1349
                     mu = self.model.encode_tiled(x)
                 elif self.latent_dim == 3:
                     mu = self.encode_tiled_3d(x)
                 else:
                     mu = self.encode_tiled_(x)
-        if getattr(self, "format_encoded", None) is not None:  # in vae_output_dtype, sd.py:1536,
-            mu = self.format_encoded(mu.to(dtype=mm.intermediate_dtype()))  # 1567-1568, 1619-1620
+        if getattr(self, "format_encoded", None) is not None:  # in vae_output_dtype, sd.py:1541,
+            mu = self.format_encoded(mu.to(dtype=mm.intermediate_dtype()))  # 1572-1573, 1624-1625
         # Back where and as the pipeline passed it, as a diffusers VAE returns it: the pipeline
         # feeds the latent to its transformer as is (ComfyUI's model casts its input itself).
         mu = mu.to(device, dtype)
@@ -1898,7 +1898,7 @@ class ComfyVAE:
         return self.model.decode_tiled(z, tile_x=tile, tile_y=tile, overlap=overlap)
 
     def decode_tiled_(self, z, tile_x=64, tile_y=64, overlap=16):
-        # sd.py:1273-1295: three tilings, averaged.
+        # sd.py:1278-1300: three tilings, averaged.
         return sum(comfy.utils.tiled_scale(z, self.model.decode, w, h, overlap,
                                            upscale_amount=self.upscale_ratio,
                                            out_channels=self.output_channels,
@@ -1907,15 +1907,15 @@ class ComfyVAE:
                                 (tile_x, tile_y))) / 3.0
 
     def decode_tiled_3d(self, z):
-        # sd.py:1425-1448: reserve what a whole decode would use, capped at 80% of the device,
+        # sd.py:1430-1453: reserve what a whole decode would use, capped at 80% of the device,
         # shrink the temporal tile until one fits, then grow the spatial tile while it still fits.
-        ratio = self.upscale_ratio  # spacial_compression_decode, sd.py:1626-1630
+        ratio = self.upscale_ratio  # spacial_compression_decode, sd.py:1631-1635
         tile = 256 // (ratio[-1] if isinstance(ratio, tuple) else ratio)
         budget = min(self.memory_used_decode(z.shape, self.vae_dtype),
                      int(mm.get_total_memory(self.device) * 0.8))
         mm.load_models_gpu([self.patcher], memory_required=budget)
 
-        def est(tile_t, tile_xy):  # _tile_bounded_shape, sd.py:1462-1470
+        def est(tile_t, tile_xy):  # _tile_bounded_shape, sd.py:1467-1475
             s = list(z.shape)
             s[2], s[3], s[4] = min(s[2], tile_t), min(s[3], tile_xy), min(s[4], tile_xy)
             return self.memory_used_decode(s, self.vae_dtype)
@@ -1926,14 +1926,14 @@ class ComfyVAE:
         while tile * 2 <= max(z.shape[3], z.shape[4]) and est(tile_t, tile * 2) <= budget:
             tile *= 2
         overlap = tile // 4
-        # decode_tiled_3d, sd.py:1297-1299
+        # decode_tiled_3d, sd.py:1302-1304
         return comfy.utils.tiled_scale_multidim(
             z, self.model.decode, tile=(tile_t, tile, tile), overlap=(1, overlap, overlap),
             upscale_amount=self.upscale_ratio, out_channels=self.output_channels,
             index_formulas=self.upscale_index_formula, output_device=z.device)
 
     def encode_tiled_(self, x, tile_x=512, tile_y=512, overlap=64):
-        # sd.py:1305-1315: three tilings, averaged.
+        # sd.py:1310-1320: three tilings, averaged.
         return sum(comfy.utils.tiled_scale(x, self.model.encode, w, h, overlap,
                                            upscale_amount=1 / self.downscale_ratio,
                                            out_channels=self.latent_channels,
@@ -1942,8 +1942,8 @@ class ComfyVAE:
                                 (tile_x // 2, tile_y * 2))) / 3.0
 
     def encode_tiled_3d(self, x):
-        # sd.py:1553-1560 picks 256-pixel tiles and 64 of overlap; encode_tiled_3d is
-        # sd.py:1337-1339.
+        # sd.py:1558-1565 picks 256-pixel tiles and 64 of overlap; encode_tiled_3d is
+        # sd.py:1342-1344.
         return comfy.utils.tiled_scale_multidim(
             x, self.model.encode, tile=(9999, 256, 256), overlap=(1, 64, 64),
             upscale_amount=self.downscale_ratio, out_channels=self.latent_channels,
@@ -1960,21 +1960,21 @@ def install_tiled_vae_fallback(pipe, node_boundary=None):
     its VRAM (measured: 2.66GB held, 0 free) and a 1600x1200 decode dies on one ~1.4GB fp32
     upsample after all 8 steps succeeded.
 
-    Then comfy/sd.py:1369-1371: estimate the call's working memory (`memory_used_decode`) and hand
+    Then comfy/sd.py:1374-1376: estimate the call's working memory (`memory_used_decode`) and hand
     it to load_models_gpu as memory_required BEFORE the first kernel. For an already-resident VAE
     load_models_gpu's guts are free_memory(max(inference_memory, memory_required +
-    extra_reserved_memory())) (model_management.py:944,1001): the CONTROLLED eviction of the
+    extra_reserved_memory())) (model_management.py:940,997): the CONTROLLED eviction of the
     streamed models. Skipping this and letting the first big cudnn workspace request evict on
     demand inside the allocator dies with an uncatchable C++ abort instead of a catchable OOM
     (measured: the abort fires on the VAE's first conv3d).
 
-    Then the fallback itself (comfy/sd.py:1403-1410 decode, :1448-1455 encode): try the regular
+    Then the fallback itself (comfy/sd.py:1408-1415 decode, :1448-1455 encode): try the regular
     call; on OOM, `raise_non_oom` anything else, warn with comfy's own wording, and only set a
     flag -- comfy deliberately retries OUTSIDE the except block because "the exception itself refs
     them all until we get out of this except block", so the tensors can gc first -- then retry
     tiled. Comfy retries with its own tiler; a diffusers VAE ships the equivalent (`enable_tiling`,
     seam-blended; the qwen VAE's 256px tile / 64px overlap equal the tile comfy starts from,
-    sd.py:1426-1427; since v0.39 comfy then resizes a 3D tile to its VRAM budget, sd.py:1437-1448),
+    sd.py:1431-1432; since v0.39 comfy then resizes a 3D tile to its VRAM budget, sd.py:1442-1453),
     and the regular path is restored after, matching comfy's per-call semantics.
     Model-agnostic: keyed only off the vae exposing enable_tiling. A ComfyVAE runs sd.py's own
     memory steps and fallback, so it only gets the node boundary. No-op without a vae, or if

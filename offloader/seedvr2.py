@@ -17,12 +17,12 @@
 #   ComfyUI's SeedVR2, behind the calls a pipeline makes. The transformer is ComfyUI's own
 #   (comfy/ldm/seedvr/model.py, vendored), and so is the VAE. There is no text encoder: the text is
 #   two embeddings the transformer's file holds. What ComfyUI keeps around them is mirrored here,
-#   citing its lines (v0.45.4):
+#   citing its lines (v0.46.4):
 #
 #     - model_detection.py:714-750, the settings read off the file (detect);
-#     - supported_models.SeedVR2 (supported_models.py:1865-1897): flow sampling at shift 1 with
+#     - supported_models.SeedVR2 (supported_models.py:1859-1891): flow sampling at shift 1 with
 #       ModelSamplingDiscreteFlow's multiplier (sampling), BASE's memory_usage_factor;
-#     - model_base.SeedVR2 and _apply_model (model_base.py:221-263, 966-975), the model ComfyUI
+#     - model_base.SeedVR2 and _apply_model (model_base.py:223-265, 966-975), the model ComfyUI
 #       samples, with SeedVR2Conditioning's positive conditioning (nodes_seedvr.py:395-414) at
 #       cfg 1, one branch (SeedVR2, over adapter.BaseModel).
 #

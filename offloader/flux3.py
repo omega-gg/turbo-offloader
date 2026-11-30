@@ -17,11 +17,11 @@
 #   ComfyUI's FLUX.3, behind the call diffusers' FLUX.3 modular pipeline makes. The transformer is
 #   ComfyUI's own (comfy/ldm/flux3/model.py, vendored), so its fused kernels and its per-block
 #   prefetch come with each re-sync. What ComfyUI keeps around it is mirrored here, citing its
-#   lines (v0.45.4):
+#   lines (v0.46.4):
 #
 #     - model_detection.py:263-272, the settings read off the file (detect);
-#     - Flux.process_unet_state_dict, supported_models.py:756-763 (flux2.process);
-#     - model_base.Flux3 (model_base.py:1129-1159), the model ComfyUI samples (Flux3, over
+#     - Flux.process_unet_state_dict, supported_models.py:757-764 (flux2.process);
+#     - model_base.Flux3 (model_base.py:1131-1161), the model ComfyUI samples (Flux3, over
 #       adapter.BaseModel);
 #     - model_lora_keys_unet's entries for it (lora.py:352-358, lora_keys).
 #
@@ -52,10 +52,10 @@ class Flux3(adapter.BaseModel):
     """model_base.Flux3 around ComfyUI's transformer, called the way diffusers' FLUX.3 modular
     pipeline calls its own: packed latent tokens with their (t, h, w, l) ids, one grid per l (the
     image, then each reference), and the text encoder's output. Its forward is _apply_model's
-    (model_base.py:221-263): the latents and conditioning cast to the compute dtype, ComfyUI's
+    (model_base.py:223-265): the latents and conditioning cast to the compute dtype, ComfyUI's
     transformer run on them, its output in float32 as ComfyUI samples in. A flow map's step
     target comes as the pipeline's target_timestep, the next sigma ComfyUI reads off the
-    schedule. A flow map runs its text and references every step, as model_base.py:1141 has it."""
+    schedule. A flow map runs its text and references every step, as model_base.py:1143 has it."""
 
     def __init__(self, diffusion_model, config, dtype):
         super().__init__(diffusion_model, config, dtype)
@@ -119,7 +119,7 @@ class Flux3(adapter.BaseModel):
 
 class TextEncoder(adapter.CLIP):
     """CLIPLoader of type flux3 on ComfyUI's Qwen3-VL-4B file, or a repo's shards in the same
-    layout (sd.py:2088-2091); the pipeline encodes through CLIPTextEncode's `encode`."""
+    layout (sd.py:2108-2111); the pipeline encodes through CLIPTextEncode's `encode`."""
 
     def __init__(self, path):
         sd = adapter.qwen3vl_sd(adapter.load_clip_sd(path))
