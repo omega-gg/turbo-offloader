@@ -51,6 +51,11 @@ import comfy.utils
 SHIFT       = 12.0
 AUDIO_SHIFT = 3.0
 
+# nodes_minimax_h3.py's (32-36): the reference videos' canvas, at 24 fps.
+BASE_SHORT_EDGE = 768
+MAX_PIXELS      = 768 * 1344
+FPS             = 24
+
 
 def detect(sd, config):
     """model_detection.py:401-434 (no key prefix), the audio branch: the image branch's settings
@@ -69,6 +74,19 @@ def _resize(image, width, height, crop):
     """_resize (nodes_minimax_h3.py:80-84): the IMAGE through common_upscale, lanczos."""
     samples = image[..., :3].movedim(-1, 1)
     return comfy.utils.common_upscale(samples, width, height, "lanczos", crop).movedim(1, -1)
+
+
+def _canvas(width, height):
+    """adapt_canvas (nodes_minimax_h3.py:67-78): a 768 short edge within 768*1344 pixels, each
+    side on the 32 grid."""
+    ratio = width / height
+    w, h = (BASE_SHORT_EDGE * ratio, BASE_SHORT_EDGE) if ratio >= 1.0 else \
+           (BASE_SHORT_EDGE, BASE_SHORT_EDGE / ratio)
+    if w * h > MAX_PIXELS:
+        s = math.sqrt(MAX_PIXELS / (w * h))
+        w, h = w * s, h * s
+    grid = h3_image._GRID
+    return max(grid, round(w / grid) * grid), max(grid, round(h / grid) * grid)
 
 
 def _encode(vae, image):
@@ -119,14 +137,17 @@ class MiniMaxH3(adapter.BaseModel):
     # The sampler carries the audio stream at this scale (MiniMaxH3.audio_scale, ModelSamplingAV).
     audio_scale = SHIFT / AUDIO_SHIFT
 
-    def reference_to_video(self, references, vae, audio_vae, width, height):
-        """MiniMaxH3ReferenceToVideo (nodes_minimax_h3.py:259-381) on `references`, PIL images and
-        audio paths in order: the images first, each down to the output's area on the 32 grid
-        ("match") and encoded, then each audio loaded, resampled and encoded. Returns the items the
-        tokenizer presents (<Picture i>, <Audio j>) and the reference blocks the DiT reads."""
+    def reference_to_video(self, references, vae, audio_vae, width, height, frame_count=None):
+        """MiniMaxH3ReferenceToVideo (nodes_minimax_h3.py:259-381) on `references`, PIL images,
+        {"video": path} and audio paths in order: the images first, each down to the output's area
+        on the 32 grid ("match") and encoded, then the videos (330-366: their frames on the
+        reference canvas, never up, cut to the output's `frame_count` then down to 17k+5 frames,
+        Qwen seeing them at 2 fps, the VAE every frame), then each audio loaded, resampled and
+        encoded. Returns the items the tokenizer presents (<Picture i>, <Video k>, <Audio j>) and
+        the reference blocks the DiT reads."""
         items, refs = [], []
 
-        for image in (r for r in references if not isinstance(r, str)):
+        for image in (r for r in references if not isinstance(r, (str, dict))):
             image = adapter.load_image(image)
             h, w = image.shape[1], image.shape[2]
             scale = min(1.0, math.sqrt((width * height) / (w * h)))
@@ -137,6 +158,27 @@ class MiniMaxH3(adapter.BaseModel):
             items.append({"type": "image", "data": resized})
             refs.append({"kind": "image", "latent_h": th // 16, "latent_w": tw // 16,
                          "latent": _encode(vae, resized)})
+
+        for video in (r for r in references if isinstance(r, dict)):
+            frames = adapter.load_video(video["video"])
+            vh, vw = frames.shape[1], frames.shape[2]
+            cw, ch = _canvas(vw, vh)
+            if vw * vh < cw * ch:  # never up: the video's own size on the grid
+                grid = h3_image._GRID
+                cw, ch = (max(grid, round(side / grid) * grid) for side in (vw, vh))
+            frames = _resize(frames, cw, ch, "disabled")[:frame_count]
+            n = frames.shape[0]
+            if n < 5:
+                raise ValueError("MiniMax H3 reference videos need at least 5 frames")
+            frames = frames[:n - (n - 5) % 17]
+            sampled = frames[::FPS // 2]
+            items.append({"type": "video", "data": sampled,
+                          "timestamps": [i / 2.0 for i in range(sampled.shape[0])]})
+            z = vae.encode(frames.movedim(-1, 1).movedim(0, 1).unsqueeze(0) * 2.0 - 1.0)
+            z = z.latent_dist.mode()
+            refs.append({"kind": "video", "latent_t": z.shape[2], "latent_h": ch // 16,
+                         "latent_w": cw // 16, "ref_audio_t": 0, "latent": z,
+                         "audio_latent": None})
 
         for path in (r for r in references if isinstance(r, str)):
             items.append({"type": "audio"})
@@ -187,13 +229,13 @@ class MiniMaxH3(adapter.BaseModel):
             payload["keyframes"] = keyframes
         if refs:
             payload["refs"] = refs
-        # _cond_latents (model_base.py:2304-2309): the keyframes' latents, then the references'
+        # _cond_latents (model_base.py:2304-2309): the keyframes' latents, then the references',
+        # those they have (a reference video without a soundtrack has no audio latent)
         refs = refs or []
-        payload["cond_video_latents"] = [kf["latent"] for kf in keyframes if "latent" in kf] \
-            + [r["latent"] for r in refs if "latent" in r]
-        payload["cond_audio_latents"] = [kf["audio_latent"] for kf in keyframes
-                                         if "audio_latent" in kf] \
-            + [r["audio_latent"] for r in refs if "audio_latent" in r]
+        payload["cond_video_latents"] = [b["latent"] for b in keyframes + refs
+                                         if b.get("latent") is not None]
+        payload["cond_audio_latents"] = [b["audio_latent"] for b in keyframes + refs
+                                         if b.get("audio_latent") is not None]
         payload["seed"] = seed
         payload["audio_scale"] = self.audio_scale
 

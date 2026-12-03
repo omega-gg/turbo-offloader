@@ -747,6 +747,19 @@ def load_audio(path):
     return {"waveform": wav[None], "sample_rate": rate}
 
 
+def load_video(path):
+    """LoadVideo's IMAGE for a file (comfy_api VideoFromFile.get_components): its first video
+    stream decoded with PyAV, every frame RGB, (frames, H, W, 3) in [0, 1]."""
+    import av
+    import numpy
+
+    with av.open(path) as container:
+        frames = [f.to_ndarray(format="rgb24") for f in container.decode(video=0)]
+    if not frames:
+        raise ValueError("No video frames decoded.")
+    return torch.from_numpy(numpy.stack(frames).astype(numpy.float32) / 255.0)
+
+
 class CLIP:
     """sd.py's CLIP (sd.py:249-314, :337-348, :413-444, :446-460, :476-481, v0.46.4) for a text
     encoder of ComfyUI's own: its tokenizer, its model behind a patcher, and the encode its
