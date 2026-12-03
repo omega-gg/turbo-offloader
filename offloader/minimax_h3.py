@@ -90,9 +90,19 @@ def _canvas(width, height):
 
 
 def _encode(vae, image):
-    """VAE.encode of an IMAGE (sd.py:1518-1567): in [-1, 1], one frame, its latent in float32 where
-    the IMAGE is."""
-    return vae.encode(image.movedim(-1, 1).unsqueeze(2) * 2.0 - 1.0).latent_dist.mode()
+    """VAE.encode of an IMAGE (sd.py:1518-1567), one frame or a video's: in [-1, 1], its frames
+    on the time axis, its latent in float32 where the IMAGE is."""
+    return vae.encode(image.movedim(-1, 0).unsqueeze(0) * 2.0 - 1.0).latent_dist.mode()
+
+
+def _soundtrack(path):
+    """A reference video's own soundtrack, or None for a silent file."""
+    import av
+
+    with av.open(path) as container:
+        if not container.streams.audio:
+            return None
+    return adapter.load_audio(path)
 
 
 def _encode_audio(audio_vae, audio):
@@ -137,14 +147,15 @@ class MiniMaxH3(adapter.BaseModel):
     # The sampler carries the audio stream at this scale (MiniMaxH3.audio_scale, ModelSamplingAV).
     audio_scale = SHIFT / AUDIO_SHIFT
 
-    def reference_to_video(self, references, vae, audio_vae, width, height, frame_count=None):
+    def reference_to_video(self, references, vae, audio_vae, width, height, frame_count):
         """MiniMaxH3ReferenceToVideo (nodes_minimax_h3.py:259-381) on `references`, PIL images,
         {"video": path} and audio paths in order: the images first, each down to the output's area
         on the 32 grid ("match") and encoded, then the videos (330-366: their frames on the
         reference canvas, never up, cut to the output's `frame_count` then down to 17k+5 frames,
-        Qwen seeing them at 2 fps, the VAE every frame), then each audio loaded, resampled and
-        encoded. Returns the items the tokenizer presents (<Picture i>, <Video k>, <Audio j>) and
-        the reference blocks the DiT reads."""
+        Qwen seeing them at 2 fps, the VAE every frame, and the file's own soundtrack as the
+        node's ref_video_audio, whole, its <Audio j> first), then each audio loaded, resampled
+        and encoded. Returns the items the tokenizer presents (<Picture i>, <Video k>, <Audio j>)
+        and the reference blocks the DiT reads."""
         items, refs = [], []
 
         for image in (r for r in references if not isinstance(r, (str, dict))):
@@ -160,25 +171,29 @@ class MiniMaxH3(adapter.BaseModel):
                          "latent": _encode(vae, resized)})
 
         for video in (r for r in references if isinstance(r, dict)):
-            frames = adapter.load_video(video["video"])
+            # The output's frames at most, cut before the resize: the same frames, less work.
+            frames = adapter.load_video(video["video"], frame_count)
             vh, vw = frames.shape[1], frames.shape[2]
             cw, ch = _canvas(vw, vh)
             if vw * vh < cw * ch:  # never up: the video's own size on the grid
                 grid = h3_image._GRID
                 cw, ch = (max(grid, round(side / grid) * grid) for side in (vw, vh))
-            frames = _resize(frames, cw, ch, "disabled")[:frame_count]
             n = frames.shape[0]
             if n < 5:
                 raise ValueError("MiniMax H3 reference videos need at least 5 frames")
-            frames = frames[:n - (n - 5) % 17]
+            frames = _resize(frames[:n - (n - 5) % 17], cw, ch, "disabled")
+            soundtrack = _soundtrack(video["video"])
+            audio_latent, length = (None, 0)
+            if soundtrack is not None:
+                items.append({"type": "audio"})
+                audio_latent, length = _encode_audio(audio_vae, soundtrack)
             sampled = frames[::FPS // 2]
             items.append({"type": "video", "data": sampled,
                           "timestamps": [i / 2.0 for i in range(sampled.shape[0])]})
-            z = vae.encode(frames.movedim(-1, 1).movedim(0, 1).unsqueeze(0) * 2.0 - 1.0)
-            z = z.latent_dist.mode()
-            refs.append({"kind": "video", "latent_t": z.shape[2], "latent_h": ch // 16,
-                         "latent_w": cw // 16, "ref_audio_t": 0, "latent": z,
-                         "audio_latent": None})
+            z = _encode(vae, frames)
+            refs.append({"kind": "video_audio" if length else "video", "latent_t": z.shape[2],
+                         "latent_h": ch // 16, "latent_w": cw // 16, "ref_audio_t": length,
+                         "latent": z, "audio_latent": audio_latent})
 
         for path in (r for r in references if isinstance(r, str)):
             items.append({"type": "audio"})

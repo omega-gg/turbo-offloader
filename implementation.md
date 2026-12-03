@@ -466,10 +466,12 @@ Read with care:
   keyframes at canvas size); a spec's `dtype` runs it in bf16, as the experimental H3 ran
   ComfyUI with `--bf16-text-enc`. The audio VAE is vendored (`ldm/minimax/audio_vae.py`).
 - **MiniMax H3 with references (Ref2VA).** `MiniMaxH3.reference_to_video` mirrors
-  MiniMaxH3ReferenceToVideo (the pictures sized to the output's area and encoded, the audio
-  loaded as LoadAudio loads it, resampled by the vendored `comfy/audio.py` and encoded as
-  `VAE.encode` takes it), `add_guide` MiniMaxH3AddGuide (a frame or an audio anchored at a
-  frame), and `extra_conds` carries the `refs`; the text encoder takes the reference items.
+  MiniMaxH3ReferenceToVideo (the pictures sized to the output's area and encoded, the videos on
+  the 768 canvas cut to the output's frames on the 17k+5 grid, LoadVideo's frames
+  (`adapter.load_video`) with the file's soundtrack whole, the audio loaded as LoadAudio loads
+  it, resampled by the vendored `comfy/audio.py` and encoded as `VAE.encode` takes it),
+  `add_guide` MiniMaxH3AddGuide (a frame or an audio anchored at a frame), and `extra_conds`
+  carries the `refs`; the text encoder takes the reference items.
   `FlowSampler` gained the beta scheduler (the experiment's Ref2VA). Loading, resampling and the
   beta schedule are bit for bit ComfyUI's on the experiment's voice reference. The encode
   cache keys a dict (a reference item) by its content.

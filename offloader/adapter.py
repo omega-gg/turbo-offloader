@@ -747,14 +747,18 @@ def load_audio(path):
     return {"waveform": wav[None], "sample_rate": rate}
 
 
-def load_video(path):
+def load_video(path, count=None):
     """LoadVideo's IMAGE for a file (comfy_api VideoFromFile.get_components): its first video
-    stream decoded with PyAV, every frame RGB, (frames, H, W, 3) in [0, 1]."""
+    stream decoded with PyAV, RGB, (frames, H, W, 3) in [0, 1]. Decoding stops at `count` frames,
+    so a long file never sits whole in memory for the few seconds a reference takes."""
+    import itertools
+
     import av
     import numpy
 
     with av.open(path) as container:
-        frames = [f.to_ndarray(format="rgb24") for f in container.decode(video=0)]
+        frames = [f.to_ndarray(format="rgb24")
+                  for f in itertools.islice(container.decode(video=0), count)]
     if not frames:
         raise ValueError("No video frames decoded.")
     return torch.from_numpy(numpy.stack(frames).astype(numpy.float32) / 255.0)
