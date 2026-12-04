@@ -204,12 +204,13 @@ class MiniMaxH3(adapter.BaseModel):
 
     def encode_video(self, path, vae, frame_count, audio_vae=None):
         """A video's frames, the output's at most, through the video VAE at their own size, and
-        with `audio_vae` its soundtrack through it (None for a silent file or without): a take's
-        latents made of a video (turboCLI's source=, a take worked on in post or without its
-        latents)."""
+        with `audio_vae` its soundtrack through it, with the soundtrack itself (None for a silent
+        file or without): a take's latents made of a video (turboCLI's source=, a take worked on
+        in post or without its latents)."""
         soundtrack = None if audio_vae is None else _soundtrack(path)
         return (_encode(vae, adapter.load_video(path, frame_count)),
-                None if soundtrack is None else _encode_audio(audio_vae, soundtrack)[0])
+                None if soundtrack is None else _encode_audio(audio_vae, soundtrack)[0],
+                soundtrack)
 
     def add_guide(self, keyframes, shapes, frame_idx, vae=None, image=None, audio_vae=None,
                   audio=None):
