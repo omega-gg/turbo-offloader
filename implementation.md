@@ -474,7 +474,9 @@ Read with care:
   carries the `refs`; the text encoder takes the reference items.
   `FlowSampler` gained the beta scheduler (the experiment's Ref2VA). Loading, resampling and the
   beta schedule are bit for bit ComfyUI's on the experiment's voice reference. The encode
-  cache keys a dict (a reference item) by its content.
+  cache keys a dict (a reference item) by its content. `encode_video` makes a video a take's
+  latents: its frames, the output's at most, through the video VAE, and with an audio VAE its
+  soundtrack's latent and the soundtrack itself (turboCLI's `source=`).
 - **cuDNN attention for a generation.** `BaseModel.attention("cudnn")`, on every model
   adapter, puts cuDNN ahead of flash in `comfy.ops.SDPA_BACKEND_PRIORITY`, as the
   experiment's cudnn_attention.py node does, and restores ComfyUI's order after (turboCLI's
