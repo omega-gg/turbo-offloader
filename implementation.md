@@ -119,7 +119,10 @@ own `comfy.ops` modules and a `ModelPatcher`. The adapter closes that gap, minim
   published naming and format loads — lora_up/down, lora_A/B, `diff`, **LoKr/LoHa** — from one
   path. The engine may supply extra namings via the `lora_keys` spec (below); Krea2 uses it to map
   ComfyUI-native keys onto the diffusers module tree. An entry may target a slice as ComfyUI's do,
-  `(weight_key, (dim, offset, size))`: FLUX.3 maps q/k/v LoRAs onto thirds of its fused qkv.
+  `(weight_key, (dim, offset, size))`: FLUX.3 maps q/k/v LoRAs onto thirds of its fused qkv. A
+  patch its weight cannot take (its shape) is computed, logged and skipped at its first cast, as
+  ComfyUI's: the MiniMax H3 Turbo LoRA's 50 AdaLN patches on the pruned file cost ~5 s there
+  (turboCLI's `comfy-minimax-h3-fizgig-turbo`).
   Deltas apply while each weight streams in: no fuse, no resident copy.
 - **`install_unpadded_encode`** — drop padded text tokens from the conditioning before the
   transformer sees them. ComfyUI never pads the modern LLM text encoders
