@@ -138,13 +138,16 @@ def _upscale(image, width, height, method):
     return comfy.utils.common_upscale(samples, width, height, method, "disabled").movedim(1, -1)
 
 
-def _source(image):
+def _source(image, match=False):
     """The edit template's source: LoadImage, then ResizeImageMaskNode's scale_total_pixels to
     4 MP and scale_to_multiple_cover on the 32 grid, both by area
-    (nodes_post_processing.py:356-366, 380-416)."""
+    (nodes_post_processing.py:356-366, 380-416). With `match`, a smaller image keeps its size:
+    only one past 4 MP shrinks."""
     image = adapter.load_image(image)
 
     scale = math.sqrt(int(_SOURCE_MEGAPIXELS * 1024 * 1024) / (image.shape[2] * image.shape[1]))
+    if match:
+        scale = min(scale, 1.0)
     image = _upscale(image, round(image.shape[2] * scale), round(image.shape[1] * scale), "area")
 
     _, height, width, _ = image.shape
@@ -186,12 +189,12 @@ class MiniMaxH3Image(adapter.BaseModel):
         self._edit = None
 
     @contextlib.contextmanager
-    def edit(self, images, vae):
+    def edit(self, images, vae, match=False):
         """The edit template's sources for one generation, each image sized once: yielded for
         TextEncoder.encode, their references encoded by `vae` in extra_conds, as
         MiniMaxH3ImageConditioning's one pass gives both its copies. No image, no references
         (text to image)."""
-        sources = [_source(image) for image in images]
+        sources = [_source(image, match) for image in images]
         self._edit = (sources, vae) if sources else None
         try:
             yield sources

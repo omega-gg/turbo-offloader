@@ -758,11 +758,12 @@ Read with care:
   an edit turned a 1% difference in its reference (diffusers' VAE in bf16 against ComfyUI's
   in fp16) into another picture. MiniMax-H3-Image (`minimax_h3_image.py`) has no diffusers call
   to stand behind (diffusers' H3 transformer takes packed rows and position ids, ComfyUI's packs
-  them itself), so its engine runs a short loop on ComfyUI's call: `extra_conds` encodes an edit's
-  reference (after the text encoder: the H3 VAE sizes its tiles to the free VRAM, and only that
-  order gives ComfyUI's images exactly), refines the text and builds the payload once, as
-  model_base does, and each step passes the sampler's sigmas, from
-  which the PDD heads pick theirs. Its sampler runs on the grid in the file's metadata
+  them itself), so its engine runs a short loop on ComfyUI's call: `edit` sizes each source to
+  4 MP as the template does (with `match`, the engine's `reference=match`, one under it keeps its
+  size), `extra_conds` encodes an edit's reference (after the text encoder: the H3 VAE sizes its
+  tiles to the free VRAM, and only that order gives ComfyUI's images exactly), refines the text
+  and builds the payload once, as model_base does, and each step passes the sampler's sigmas,
+  from which the PDD heads pick theirs. Its sampler runs on the grid in the file's metadata
   (`sampling`, `FlowSampler(sigma=)`), and its VAE, ComfyUI's own, tiles itself
   (`handles_tiling`). A stock repo may keep its diffusers transformer elsewhere than
   `transformer/` (MiniMax-H3-Image's `transformer_diffusers`): the pipeline names it
