@@ -386,6 +386,8 @@ Sampling only (the sampler's first to last step, stamped as printed), turbo agai
 | comfy-krea2-turbo-edit-general | image to image | 15.59 s | 14.40 s | +8% | 34.9 dB |
 | comfy-qwen-image-2-1-turbo | text to image | 3.72 s | 3.76 s | −1% | 43.7 dB |
 | comfy-qwen-image-2-1-turbo | image to image | 3.84 s | 3.93 s | −2% | (sizes differed) |
+| comfy-qwen-image-edit-2511 | image to image | 52.18 s | 52.57 s | 0% | 33.0 dB |
+| comfy-qwen-image-edit-2511-lightning | image to image | 15.87 s | 16.07 s | −1% | 31.0 dB |
 | comfy-z-image-turbo | text to image | 5.92 s | 6.26 s | −5% | 47.6 dB |
 | comfy-moss-image | text to image | 9.17 s | 9.28 s | −1% | 40.4 dB |
 | comfy-moss-image | image to image | 11.17 s | 11.13 s | 0% | 30.8 dB |
@@ -393,6 +395,10 @@ Sampling only (the sampler's first to last step, stamped as printed), turbo agai
 | comfy-minimax-h3-image | image to image | 8.81 s | 8.76 s | +1% | identical |
 | comfy-seedvr2-3b-upscale | image to image (2x) | 1.88 s | 1.94 s | −3% | 40.3 dB |
 | comfy-seedvr2-7b-upscale | image to image (2x) | 3.80 s | 4.01 s | −5% | 45.2 dB |
+
+The Qwen-Image-Edit-2511 pair was added on 2026-12-07 (ComfyUI v0.46.4) with `--warmup` and one
+run a side: its 44 GB stream from the Volume in the first step, so whichever side runs first
+would take that read in its measured run.
 
 MiniMax-H3-Image, added after on the 224 GiB container (`modal.sh run --big`), is made for 4 to
 20 MP: at 2048² sampling took 8.07 s against 8.11 s (edit 12.29 against 12.32), at 4096² (16 MP)
