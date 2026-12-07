@@ -140,8 +140,11 @@ own `comfy.ops` modules and a `ModelPatcher`. The adapter closes that gap, minim
 - **`load_comfy_single_file` / `mixed_precision_operations`** — a model of ComfyUI's own from its
   single file (or shards), as sd.py's `load_diffusion_model_state_dict` loads it: mmap the file,
   `convert_old_quants` (the fp8 markers from either the classic `scaled_fp8` + `scale_weight` keys
-  or the file's `_quantization_metadata`), `detect_layer_quantization`, ComfyUI's ops for it
-  (`comfy.ops.mixed_precision_ops` for a quantized file, cast ops otherwise), build, then
+  or the file's `_quantization_metadata`; `load_clip_sd` runs it on a text encoder's file too, as
+  sd.py's `load_clip` does: of the text encoders, only Qwen-Image-Edit-2511's scaled-fp8
+  Qwen2.5-VL needs it, the Krea 2, Qwen-Image 2.1 and Klein 9B ones carry their `.comfy_quant`
+  markers in the file, which it leaves as they are), `detect_layer_quantization`, ComfyUI's ops
+  for it (`comfy.ops.mixed_precision_ops` for a quantized file, cast ops otherwise), build, then
   `load_state_dict`, so each quantized Linear builds a comfy `QuantizedTensor`. The weights stay
   fp8 or int8 (mmap, never materialized) and dequantize per forward, as ComfyUI does. As sd.py
   does too, the model is built in the storage dtype `_prepare_offload` picks (ComfyUI's

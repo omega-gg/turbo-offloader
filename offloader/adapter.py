@@ -691,10 +691,13 @@ def llama_detect(state_dict, prefix=""):
 
 def load_clip_sd(path):
     """A text encoder's file (or shards) as load_clip reads it (sd.py:1723-1727), with
-    load_text_encoder_state_dicts' renames that apply to it (sd.py:1911-1912)."""
+    load_text_encoder_state_dicts' renames that apply to it (sd.py:1911-1912). As load_clip does,
+    each file gets its quant markers (convert_old_quants, from scaled_fp8 keys or
+    _quantization_metadata), or its quantized weights would be read without their scales."""
     sd = {}
     for f in as_files(path):
-        sd.update(comfy.utils.load_torch_file(f, safe_load=True))
+        part, metadata = comfy.utils.load_torch_file(f, safe_load=True, return_metadata=True)
+        sd.update(comfy.utils.convert_old_quants(part, model_prefix="", metadata=metadata)[0])
 
     if "lm_head.weight" in sd:
         sd["model.lm_head.weight"] = sd.pop("lm_head.weight")  # prefix missing in some models
