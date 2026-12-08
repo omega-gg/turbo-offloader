@@ -299,7 +299,9 @@ Windows 11 · torch 2.12 + cu130.
 | flux2-4b (15 GB) | CUDA | 512×512 | 4 | ~30 s warm (~7 s gen) | VBAR stream |
 | flux2-4b | CUDA | 1024×768 | 4 | ~60 s warm (~22 s gen) | VBAR stream |
 | comfy-z-image-turbo (20 GB) | CUDA | 1024×768 | 8 | ~4.5 s/it (≈ z-image-turbo) | VBAR stream |
-| comfy-qwen-image-edit-2511-lightning (41 GB DiT + 9 GB fp8 TE) | CUDA | 512×512 | 4 | ~22 s/it (vs stock ~31) | VBAR stream |
+| comfy-qwen-image-edit-2511-quality-lightning (41 GB DiT + 9 GB fp8 TE) | CUDA | 512×512 | 4 | ~22 s/it (vs stock ~31) | VBAR stream |
+| comfy-qwen-image-edit-2511-lightning (20.5 GB fp8mixed DiT, 2026-12-08) | CUDA | 512×512 | 4 | ~13.6 s/it (ComfyUI ~13.6) | VBAR stream, fp8 emulated |
+| comfy-qwen-image-edit-2511-lightning + a LoRA, two images | CUDA | 1376×576 | 10 | ~35.4 s/it (ComfyUI ~35.8) | VBAR stream, fp8 emulated |
 | comfy-krea2-turbo (13 GB fp8 DiT + 9 GB fp8 TE) | CUDA | 512×512 | 8 | ~3.5 s/it (ComfyUI ~3.6) | VBAR stream, both fp8 |
 | comfy-krea2-turbo | CUDA | 1024×768 | 8 | ~7.0 s/it (ComfyUI ~8.5–9.8) | VBAR stream, both fp8 |
 | flux2-4b | CPU | 512×512 | 4 | ~220 s | stream |
@@ -386,8 +388,10 @@ Sampling only (the sampler's first to last step, stamped as printed), turbo agai
 | comfy-krea2-turbo-edit-general | image to image | 15.59 s | 14.40 s | +8% | 34.9 dB |
 | comfy-qwen-image-2-1-turbo | text to image | 3.72 s | 3.76 s | −1% | 43.7 dB |
 | comfy-qwen-image-2-1-turbo | image to image | 3.84 s | 3.93 s | −2% | (sizes differed) |
-| comfy-qwen-image-edit-2511 | image to image | 52.18 s | 52.57 s | 0% | 33.0 dB |
-| comfy-qwen-image-edit-2511-lightning | image to image | 15.87 s | 16.07 s | −1% | 31.0 dB |
+| comfy-qwen-image-edit-2511 | image to image | 51.38 s | 51.85 s | −1% | identical |
+| comfy-qwen-image-edit-2511-lightning | image to image | 11.71 s | 11.86 s | −1% | identical |
+| comfy-qwen-image-edit-2511-quality | image to image | 52.48 s | 53.60 s | −2% | identical |
+| comfy-qwen-image-edit-2511-quality-lightning | image to image | 14.82 s | 15.44 s | −4% | identical |
 | comfy-z-image-turbo | text to image | 5.92 s | 6.26 s | −5% | 47.6 dB |
 | comfy-moss-image | text to image | 9.17 s | 9.28 s | −1% | 40.4 dB |
 | comfy-moss-image | image to image | 11.17 s | 11.13 s | 0% | 30.8 dB |
@@ -396,8 +400,8 @@ Sampling only (the sampler's first to last step, stamped as printed), turbo agai
 | comfy-seedvr2-3b-upscale | image to image (2x) | 1.88 s | 1.94 s | −3% | 40.3 dB |
 | comfy-seedvr2-7b-upscale | image to image (2x) | 3.80 s | 4.01 s | −5% | 45.2 dB |
 
-The Qwen-Image-Edit-2511 pair was added on 2026-12-07 (ComfyUI v0.46.4) with `--warmup` and one
-run a side: its 44 GB stream from the Volume in the first step, so whichever side runs first
+The Qwen-Image-Edit-2511 family was added on 2026-12-08 (ComfyUI v0.46.4) with `--warmup` and one
+run a side: its 30 to 50 GB stream from the Volume in the first step, so whichever side runs first
 would take that read in its measured run.
 
 MiniMax-H3-Image, added after on the 224 GiB container (`modal.sh run --big`), is made for 4 to
@@ -458,7 +462,6 @@ Read with care:
   42.1 there) and FLUX.2 9B distilled (38.3, 48.3 there); the others match. Not yet explained.
 - The stock z-image-turbo (diffusers' model on `load_pipe`) samples 3.4× slower than
   comfy-z-image-turbo on the same weights. Not yet explained.
-- The Qwen-Image-Edit 2511 family is not part of it.
 
 ## MiniMax H3 video
 
@@ -757,9 +760,19 @@ Read with care:
   grounded encode. FLUX.2 (`flux2.py`) is ComfyUI's Flux with model_base.Flux2's conditions (the
   text left-padded to 512, references by index); Z-Image (`lumina2.py`) is ComfyUI's NextDiT, the
   diffusers call's 1 - sigma and negated output mapped onto ComfyUI's. Qwen-Image (`qwen_image.py`)
-  runs Qwen-Image-Edit 2511 as TextEncodeQwenImageEditPlus does, on the stock text-to-image
-  pipeline: its references go to the transformer through `edit`; it has not run yet (its files
-  are not on the test machine). MOSS-Image (`moss_image.py`) runs behind the official
+  runs Qwen-Image-Edit 2511 as TextEncodeQwenImageEditPlus does, under a short loop of the
+  engine's own on `comfy_sampler` (KSampler, the template's ModelSamplingAuraFlow given as its
+  `shift` over the model's `SHIFT`; diffusers' scheduler and pipeline left the images 37.8 dB
+  apart). Its references go to the transformer through `edit`, VAE-encoded before the text as
+  the node does (it matters below), each image framed as sd.py
+  frames an image batch (cuDNN picks a convolution's kernel by the strides, so the same pixels
+  with the frame axis inserted otherwise round the VAE's first layer differently: 29.4 dB against
+  ComfyUI, 33.2 framed, the transformer's first call then identical; 2026-12-07). On a GPU that
+  holds only part of the transformer (a 4 GB A1000), the weights the VBAR makes resident in each
+  step follow the free VRAM of the moment, and a resident LoRA-patched fp8 weight is requantized
+  with stochastic rounding (ops.py `post_cast`) where a streamed one is patched at full
+  precision: two ComfyUI runs differ there too (33.8 dB), turbo within that. MOSS-Image
+  (`moss_image.py`) runs behind the official
   MOSS-Image pipeline's call, its uncond's skipped block as SkipLayerGuidanceDiTSimple replaces
   it, an edit's reference keys and values computed once as extra_conds does, and samples
   through ComfyUI's own KSampler (`comfy_sampler`): its template's er_sde draws noise every

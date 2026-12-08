@@ -41,6 +41,10 @@ import comfy.ldm.qwen_image.model as qwen_image
 import comfy.text_encoders.qwen_image
 import comfy.utils
 
+# supported_models.py:2180-2183: the flow shift ComfyUI samples Qwen-Image with (multiplier 1.0,
+# the model takes the sigma as its timestep).
+SHIFT = 1.15
+
 # TextEncodeQwenImageEditPlus's template (nodes_qwen.py:79)
 _TEMPLATE = ("<|im_start|>system\nDescribe the key features of the input image (color, shape, "
              "size, texture, objects, background), then explain how the user's text instruction "
@@ -97,7 +101,11 @@ class QwenImage(adapter.BaseModel):
         refs = []
         for image in images:
             pixels = _scale(adapter.load_image(image), 1024 * 1024, 8)[..., :3]
-            latent = vae.encode(pixels.movedim(-1, 1)[:, :, None].mul(2).sub(1))
+
+            # Framed as sd.py:1521-1525 frames an image batch: cuDNN picks its kernel by the
+            # strides, so another framing of the same values rounds the first convolution apart.
+            pixels = pixels.movedim(-1, 1).movedim(1, 0).unsqueeze(0)
+            latent = vae.encode(pixels.mul(2).sub(1))
             refs.append((latent.latent_dist.mode().float().cpu() - mean) / std)
 
         self._refs = refs

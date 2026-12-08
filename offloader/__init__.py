@@ -541,10 +541,12 @@ def comfy_latent_upscaler(path):
     return LatentUpscaler(path)
 
 
-def comfy_sampler(model, sampler, scheduler, file=None):
+def comfy_sampler(model, sampler, scheduler, file=None, shift=None):
     """KSampler's `sampler` and `scheduler` on ComfyUI's model `model` (its adapter's flow SHIFT,
     or the model sampling its adapter reads off the transformer's `file`), behind the calls a
-    pipeline makes on its scheduler; the pipeline sets its `seed`. See adapter.FlowSampler."""
+    pipeline makes on its scheduler; the pipeline sets its `seed`. `shift` is a template's
+    ModelSamplingAuraFlow in place of the adapter's SHIFT (multiplier 1.0,
+    nodes_model_advanced.py:163-164). See adapter.FlowSampler."""
     from . import adapter
 
     module = _comfy_model(model)
@@ -553,7 +555,7 @@ def comfy_sampler(model, sampler, scheduler, file=None):
         return adapter.FlowSampler(sampler, scheduler, getattr(module, "SHIFT", 1.0),
                                    **module.sampling(file))
 
-    return adapter.FlowSampler(sampler, scheduler, module.SHIFT)
+    return adapter.FlowSampler(sampler, scheduler, shift or module.SHIFT)
 
 
 def prepare(pipe):
