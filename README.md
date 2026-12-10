@@ -7,6 +7,7 @@ works on CPU and Apple MPS.
 
 - [Dummy](dummy.md) - plain-English introduction, no diffusion background required
 - [Implementation](implementation.md) - architecture and implementation choices, kept up to date
+- [Observation](doc/observation.md) - measures, benchmarks and parity against ComfyUI, as recorded
 
 ## ComfyUI
 

@@ -2,8 +2,9 @@
 
 This is the plain-English companion to `implementation.md`. It explains what turbo-offloader does
 and why, step by step, starting from zero — no image-diffusion background required. Each section
-is a little more technical than the one before. For the full design, mechanisms and benchmarks,
-read `implementation.md`; this document is kept up to date with it at every iteration.
+is a little more technical than the one before. For the full design and mechanisms, read
+`implementation.md` (its measures are in `doc/observation.md`); this document is kept up to date
+with it at every iteration.
 
 ## What is this?
 
@@ -152,7 +153,8 @@ Each of these is one sentence here and a full section in `implementation.md`:
 
 ## Where to go next
 
-- `implementation.md` — the full design document: every mechanism, rationale, and benchmark tables.
+- `implementation.md` — the full design document: every mechanism and rationale.
+- `doc/observation.md` — the measures: benchmark tables, parity against ComfyUI, findings.
 - `doc/COMFYUI_OFFLOAD_MAP.md` — a map of ComfyUI's offloading internals with line references.
 - `doc/BENCHMARKING.md` — how turbo and ComfyUI are compared head-to-head.
 - `resync.md` — how the vendored ComfyUI snapshot is kept in sync.

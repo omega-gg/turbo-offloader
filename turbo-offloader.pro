@@ -9,6 +9,7 @@ OTHER_FILES += README.md  \
                doc/AIMDO_V2_PLAN.md \
                doc/AIMDO_KITCHEN_PLAN.md \
                doc/BENCHMARKING.md  \
+               doc/observation.md   \
                doc/COMFYUI_OFFLOAD_MAP.md \
                doc/DUMMY_PLAN.md \
                doc/COMFYUI_039_RESYNC_PLAN.md \
