@@ -121,8 +121,7 @@ own `comfy.ops` modules and a `ModelPatcher`. The adapter closes that gap, minim
   ComfyUI-native keys onto the diffusers module tree. An entry may target a slice as ComfyUI's do,
   `(weight_key, (dim, offset, size))`: FLUX.3 maps q/k/v LoRAs onto thirds of its fused qkv. A
   patch its weight cannot take (its shape) is computed, logged and skipped at its first cast, as
-  ComfyUI's: the MiniMax H3 Turbo LoRA's 50 AdaLN patches on the pruned file cost ~5 s there
-  (turboCLI's `comfy-minimax-h3-fizgig-turbo`).
+  ComfyUI's: the MiniMax H3 Turbo LoRA's 50 AdaLN patches on the pruned file cost ~5 s there.
   Deltas apply while each weight streams in: no fuse, no resident copy.
 - **`install_unpadded_encode`** — drop padded text tokens from the conditioning before the
   transformer sees them. ComfyUI never pads the modern LLM text encoders
