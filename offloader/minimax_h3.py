@@ -56,6 +56,9 @@ BASE_SHORT_EDGE = 768
 MAX_PIXELS      = 768 * 1344
 FPS             = 24
 
+# ref_image_size "max": reference pictures are shrunk to this short edge, never enlarged.
+REF_IMAGE_SHORT_EDGE = 2048
+
 
 def detect(sd, config):
     """model_detection.py:401-434 (no key prefix), the audio branch: the image branch's settings
@@ -147,10 +150,12 @@ class MiniMaxH3(adapter.BaseModel):
     # The sampler carries the audio stream at this scale (MiniMaxH3.audio_scale, ModelSamplingAV).
     audio_scale = SHIFT / AUDIO_SHIFT
 
-    def reference_to_video(self, references, vae, audio_vae, width, height, frame_count):
+    def reference_to_video(self, references, vae, audio_vae, width, height, frame_count,
+                           ref_image_size="match"):
         """MiniMaxH3ReferenceToVideo (nodes_minimax_h3.py:259-381) on `references`, PIL images,
         {"video": path} and audio paths in order: the images first, each down to the output's area
-        on the 32 grid ("match") and encoded, then the videos (330-366: their frames on the
+        on the 32 grid (`ref_image_size` "match") or to a 2048 short edge ("max", the node's best
+        identity, slower) and encoded, then the videos (330-366: their frames on the
         reference canvas, never up, cut to the output's `frame_count` then down to 17k+5 frames,
         Qwen seeing them at 2 fps, the VAE every frame, and the file's own soundtrack as the
         node's ref_video_audio, whole, its <Audio j> first), then each audio loaded, resampled
@@ -161,7 +166,10 @@ class MiniMaxH3(adapter.BaseModel):
         for image in (r for r in references if not isinstance(r, (str, dict))):
             image = adapter.load_image(image)
             h, w = image.shape[1], image.shape[2]
-            scale = min(1.0, math.sqrt((width * height) / (w * h)))
+            if ref_image_size == "match":
+                scale = min(1.0, math.sqrt((width * height) / (w * h)))
+            else:
+                scale = min(1.0, REF_IMAGE_SHORT_EDGE / min(w, h))
             grid = h3_image._GRID  # nodes_minimax_h3.py's, the reference images'
             tw = max(grid, round(w * scale / grid) * grid)
             th = max(grid, round(h * scale / grid) * grid)

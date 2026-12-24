@@ -281,7 +281,8 @@ Measures and parity: [doc/observation.md](doc/observation.md#minimax-h3-video).
   experimental H3 ran ComfyUI with `--bf16-text-enc`. The audio VAE is vendored
   (`ldm/minimax/audio_vae.py`).
 - **MiniMax H3 with references (Ref2VA).** `MiniMaxH3.reference_to_video` mirrors
-  MiniMaxH3ReferenceToVideo (the pictures sized to the output's area and encoded, the videos on
+  MiniMaxH3ReferenceToVideo (the pictures sized to the output's area, or with `ref_image_size`
+  "max" to a 2048 short edge, never up, and encoded, the videos on
   the 768 canvas cut to the output's frames on the 17k+5 grid, LoadVideo's frames
   (`adapter.load_video`) with the file's soundtrack whole, the audio loaded as LoadAudio loads
   it, resampled by the vendored `comfy/audio.py` and encoded as `VAE.encode` takes it),
