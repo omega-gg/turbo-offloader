@@ -439,9 +439,9 @@ def _finalize_pipe(p, patchers, load_device, cpu_stream, compute_dtype):
 
 
 # ComfyUI's models with an adapter here, each in the module named after it (its model_detection
-# image_model): offloader/qwen_image.py, qwen_image21.py, flux2.py, flux3.py, krea2.py,
-# lumina2.py, moss_image.py, minimax_h3_image.py, minimax_h3.py, seedvr2.py.
-_COMFY_MODELS = ("qwen_image", "qwen_image21", "flux2", "flux3", "krea2", "lumina2",
+# image_model): offloader/qwen_image.py, qwen_image21.py, flux2.py, flux3.py, ideogram4.py,
+# krea2.py, lumina2.py, moss_image.py, minimax_h3_image.py, minimax_h3.py, seedvr2.py.
+_COMFY_MODELS = ("qwen_image", "qwen_image21", "flux2", "flux3", "ideogram4", "krea2", "lumina2",
                  "moss_image", "minimax_h3_image", "minimax_h3", "seedvr2")
 
 

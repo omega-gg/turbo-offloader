@@ -947,7 +947,7 @@ class BaseModel(torch.nn.Module):
         return self._dtype
 
     @contextlib.contextmanager
-    def cache_context(self, name):
+    def cache_context(self, name, **kwargs):
         """The context a pipeline names each call by ("cond", "uncond"), as a diffusers model takes
         it; a model that keeps something per cond reads it."""
         yield

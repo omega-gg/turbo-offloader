@@ -22,8 +22,8 @@ offloader/
   __init__.py   backend seam the runner drives (pre_torch_init/available/supports/load_pipe/...)
   adapter.py    the thin middleman -- the only real logic in the package
   <model>.py    one adapter per ComfyUI model an engine runs as ComfyUI's own (qwen_image,
-                qwen_image21, flux2, flux3, krea2, lumina2, moss_image, minimax_h3_image,
-                minimax_h3, seedvr2)
+                qwen_image21, flux2, flux3, ideogram4, krea2, lumina2, moss_image,
+                minimax_h3_image, minimax_h3, seedvr2)
   comfy/        byte-for-byte ComfyUI offloading snapshot (see resync.md)
 ```
 
@@ -506,9 +506,12 @@ Measures and the findings behind it: [doc/observation.md](doc/observation.md#the
   vision tokens leave the text as `image_slots`, and the prefix K/V cache, its v0.45 writable slots
   and the per-block prefetch are ComfyUI's own; the run ends before the VAE decodes, as KSampler
   ends before VAEDecode, so the cache is gone by then. For FLUX.3 (`flux3.py`) the grids come off
-  the pipeline's ids and a flow map's step target goes in as ComfyUI's `sample_sigmas`. Krea 2's
-  file loads as it is (430/430), and its edits run the comfyui-krea2edit node pack's forward, pixel
-  fit and grounded encode. FLUX.2 (`flux2.py`) is ComfyUI's Flux with model_base.Flux2's conditions
+  the pipeline's ids and a flow map's step target goes in as ComfyUI's `sample_sigmas`. Ideogram
+  4.6 (`ideogram4.py`, v0.50) stands behind diffusers' packed sequence of text, references and
+  image: the grids come off its ids, the tokens go back to latents, and ComfyUI's model drops the
+  prompt's assistant turn itself when there are references. Krea 2's file loads as it is (430/430),
+  and its edits run the comfyui-krea2edit node pack's forward, pixel fit and grounded encode.
+  FLUX.2 (`flux2.py`) is ComfyUI's Flux with model_base.Flux2's conditions
   (the text left-padded to 512, references by index); Z-Image (`lumina2.py`) is ComfyUI's NextDiT,
   the diffusers call's 1 - sigma and negated output mapped onto ComfyUI's. Qwen-Image
   (`qwen_image.py`) runs Qwen-Image-Edit 2511 as TextEncodeQwenImageEditPlus does, under a short

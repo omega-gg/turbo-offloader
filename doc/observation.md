@@ -427,6 +427,16 @@ Read with care:
 - **Archived dtypes (`load_comfy_single_file`).** Without it MiniMax-H3-Image's float32 biases
   stayed float32, a 2e-3 difference its 6 steps turned into another picture (20 dB against
   ComfyUI, bit-identical with it).
+- **Ideogram 4.6 (`ideogram4.py`).** A tiny random transformer on the CPU gives what diffusers'
+  own gives with the same weights, within 1e-6, on text, one reference and two. The FLUX.2 VAE's
+  statistics scaled by ComfyUI's `Ideogram46` latent format are those of Ideogram's own VAE file.
+  On the L40S at 1024, 48.4 dB from ComfyUI's image and an edit 39.4, at its speed (5.71 s against
+  5.90, 5.85 against 5.93).
+- **diffusers v0.44.0.** Its pipelines pass `cache_context` a `timestep`, which the adapters' did
+  not take: comfy-qwen-image-2-1-turbo failed until they did. With it, on the L40S, flux2-4b,
+  flux3-6b, z-image-turbo, minimax-h3-image, comfy-flux2-4b, comfy-qwen-image-2-1-turbo and
+  comfy-z-image-turbo are `SAME`; comfy-flux3-6b and comfy-krea2-turbo are not, their references
+  of 2026-11-17 predating the v0.50 re-sync, and neither pipeline's code changed.
 - **`install_prefetch`, blocks only.** MiniMax-H3-Image's six PDD heads, bare Linears of which a
   step runs one, were prefetched as a sequence, so the head a step ran raced its copy and the
   image changed between runs.

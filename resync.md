@@ -37,7 +37,8 @@ Flat modules: `model_management.py`, `model_patcher.py`, `ops.py`, `memory_manag
 v0.39; none pulls anything off-path), `configurable.py` (imported by `model_patcher.py` since
 v0.41), `anonymous_file.py` (imported by `utils.py` since v0.45, standard library only),
 `model_state.py` (since v0.50: imported by `model_patcher.py` and the text encoders, and what
-Qwen-Image 2.1's prefix cache loads through).
+Qwen-Image 2.1's prefix cache loads through), `latent_formats.py` with the `nested_tensor.py` it
+imports (Ideogram 4.6's latent statistics).
 
 Packages (whole dir): `comfy_types/`, `weight_adapter/`.
 
@@ -53,7 +54,8 @@ sd.py runs on a VAE file in diffusers' layout.
 
 Model code, for the transformers an engine runs as ComfyUI's own (category 3):
 `ldm/qwen_image/model.py` (Qwen-Image, Qwen-Image-Edit), `ldm/qwen_image21/model.py` (Qwen-Image
-2.1), `ldm/flux/model.py` (FLUX.2), `ldm/flux3/model.py` (FLUX.3), `ldm/krea2/model.py` (Krea 2),
+2.1), `ldm/flux/model.py` (FLUX.2), `ldm/flux3/model.py` (FLUX.3),
+`ldm/ideogram4/model.py` (Ideogram 4.6), `ldm/krea2/model.py` (Krea 2),
 `ldm/lumina/model.py` (Z-Image), `ldm/moss_image/model.py` (MOSS-Image), `ldm/minimax/model.py`
 (the H3 DiT: MiniMax-H3-Image, and MiniMax H3's audio-video model), `ldm/seedvr/model.py`
 (SeedVR2's NaDiT, with its
@@ -67,8 +69,9 @@ the offloader never takes.
 
 Model code, for the text encoders an engine runs as ComfyUI's own (category 3):
 `text_encoders/qwen_image.py` (Qwen2.5-VL-7B), `text_encoders/qwen_image21.py` (Qwen3-VL-8B),
-`text_encoders/flux.py` (FLUX.2's Qwen3 4B and 8B, FLUX.3's Qwen3-VL-4B), `text_encoders/krea2.py`
-(Krea 2's Qwen3-VL-4B), `text_encoders/z_image.py` (Qwen3 4B), `text_encoders/moss_image.py`
+`text_encoders/flux.py` (FLUX.2's Qwen3 4B and 8B, FLUX.3's Qwen3-VL-4B),
+`text_encoders/ideogram4.py` (Ideogram 4.6's Qwen3-VL-8B), `text_encoders/krea2.py` (Krea 2's
+Qwen3-VL-4B), `text_encoders/z_image.py` (Qwen3 4B), `text_encoders/moss_image.py`
 (MOSS-Image's Qwen3.5 9B), `text_encoders/minimax.py` (H3's Qwen3-VL 32B), and what they import
 when they load: `text_encoders/qwen3vl.py`,
 `text_encoders/qwen35.py`, `text_encoders/qwen_vl.py`, `text_encoders/llama.py`,
@@ -146,6 +149,9 @@ around the model is mirrored there (v0.50.0):
 | model_detection.py:263-272 | `flux3.detect` | FLUX.3's settings off its file |
 | `model_base.Flux3`, model_base.py:1141-1171; `BaseModel._apply_model`, model_base.py:229-271 | `flux3.Flux3` | the model ComfyUI samples; a flow map's step target as `sample_sigmas`, and its text and references run every step (:1141) |
 | `model_lora_keys_unet`, lora.py:352-358 | `flux3.Flux3.lora_keys` | the fused qkv by its three projections |
+| model_detection.py:1030-1037 | `ideogram4.detect` | Ideogram 4.6's settings off its file |
+| `model_base.Ideogram4`, model_base.py:2889-2913; `Ideogram46`, supported_models.py:2051-2057; `BaseModel._apply_model`, model_base.py:229-271 | `ideogram4.Ideogram4` | the model ComfyUI samples, each grid off the pipeline's position ids; `Ideogram46`'s latent format, which the engine reads |
+| `Ideogram4Transformer2DModel._ref_to_tokens`, ldm/ideogram4/model.py:294-300 | `ideogram4.Ideogram4.forward` | undone: the pipeline's reference tokens back to latents |
 | model_detection.py:1086-1099 | `krea2.detect` | Krea 2's settings off its file |
 | `model_base.Krea2`, model_base.py:2915-2945; `BaseModel._apply_model`, model_base.py:229-271 | `krea2.Krea2` | the model ComfyUI samples, the target's grid off the pipeline's position ids |
 | `model_lora_keys_unet`, lora.py:373-382 | `krea2.Krea2.lora_keys` | the diffusers names of each weight (`krea2_to_diffusers`) |
@@ -206,6 +212,7 @@ does. sd.py is not vendored (see above), so what it does for a text encoder is m
 | sd.py:2190-2193; `TextEncodeQwenImage21`, nodes_qwen.py:144-180 | `qwen_image21.TextEncoder` | Qwen-Image 2.1's, the prompt with its images |
 | sd.py:1909-1918, :2123-2139 | `flux2.TextEncoder` | FLUX.2's, Qwen3 4B or 8B by its width |
 | sd.py:2170-2173 | `flux3.TextEncoder` | FLUX.3's Qwen3-VL-4B |
+| sd.py:2158-2161 | `ideogram4.TextEncoder` | Ideogram 4.6's Qwen3-VL-8B |
 | sd.py:2123-2129 | `lumina2.TextEncoder` | Z-Image's Qwen3 4B |
 | sd.py:2143-2147 | `moss_image.TextEncoder` | MOSS-Image's Qwen3.5 9B |
 | sd.py:1906-1908, :2208-2210; `MiniMaxH3ImageConditioning`, nodes_minimax_h3.py:765-768 | `minimax_h3_image.TextEncoder` | H3's Qwen3-VL 32B, the prompt after each picture labeled "Picture n: ", seen at a 1024 short edge, and its token tags |

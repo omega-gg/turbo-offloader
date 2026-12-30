@@ -101,7 +101,7 @@ class QwenImage21(qwen_image.QwenImage):
                                                 and len(patcher.hook_patches) == 0)
 
     @contextlib.contextmanager
-    def cache_context(self, name):
+    def cache_context(self, name, **kwargs):
         # The pipeline names the cond it runs ("cond", "uncond"), each with its own prefix.
         self._context = name
         yield

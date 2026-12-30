@@ -21,6 +21,7 @@ OTHER_FILES += offloader/__init__.py \
                offloader/qwen_image21.py \
                offloader/flux2.py \
                offloader/flux3.py \
+               offloader/ideogram4.py \
                offloader/krea2.py \
                offloader/lumina2.py \
                offloader/moss_image.py \
@@ -36,11 +37,13 @@ OTHER_FILES += offloader/comfy/__init__.py          \
                offloader/comfy/cli_args.py          \
                offloader/comfy/diffusers_convert.py \
                offloader/comfy/options.py           \
+               offloader/comfy/latent_formats.py    \
                offloader/comfy/model_management.py  \
                offloader/comfy/model_patcher.py     \
                offloader/comfy/model_state.py       \
                offloader/comfy/memory_management.py \
                offloader/comfy/model_prefetch.py    \
+               offloader/comfy/nested_tensor.py     \
                offloader/comfy/ops.py               \
                offloader/comfy/quant_ops.py         \
                offloader/comfy/float.py             \
@@ -61,6 +64,7 @@ OTHER_FILES += offloader/comfy/clip_model.py                                    
                offloader/comfy/text_encoders/bpe_tokenizer.py                       \
                offloader/comfy/text_encoders/dflash.py                              \
                offloader/comfy/text_encoders/flux.py                                \
+               offloader/comfy/text_encoders/ideogram4.py                           \
                offloader/comfy/text_encoders/krea2.py                               \
                offloader/comfy/text_encoders/llama.py                               \
                offloader/comfy/text_encoders/minimax.py                             \
@@ -89,6 +93,7 @@ OTHER_FILES += offloader/comfy/ldm/chroma_radiance/layers.py            \
                offloader/comfy/ldm/flux/math.py                         \
                offloader/comfy/ldm/flux/model.py                        \
                offloader/comfy/ldm/flux3/model.py                       \
+               offloader/comfy/ldm/ideogram4/model.py                   \
                offloader/comfy/ldm/krea2/model.py                       \
                offloader/comfy/ldm/lightricks/model.py                  \
                offloader/comfy/ldm/lightricks/symmetric_patchifier.py   \
