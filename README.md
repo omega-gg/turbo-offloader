@@ -18,9 +18,9 @@ re-sync steps in [`resync.md`](resync.md):
 
 | dependency    | commit                                     | version                 |
 |---------------|--------------------------------------------|-------------------------|
-| ComfyUI       | `4fcb66254e833ef1f22a81f8bcdd033b57579618` | `v0.46.4`               |
-| comfy-aimdo   | `68088de9dce9f5e32231fccf230938769c5562da` | `0.6.0`                 |
-| comfy-kitchen | `cbc44a5b7cc3b8f910ef76ae5251c94971eb05d1` | `0.2.41`                |
+| ComfyUI       | `908b255d84823bcd8449ce149bdd1ef3706a6490` | `v0.50.0`               |
+| comfy-aimdo   | `8d6077b58333d651ea46cef4ab880a8adb7ac9ce` | `0.6.2`                 |
+| comfy-kitchen | `ad95d1c60679cc449d42258892885935eef7d591` | `0.2.45`                |
 
 ## Credits
 

@@ -16,19 +16,19 @@
 #
 #   ComfyUI's MiniMax-H3-Image, behind the calls a pipeline makes. The transformer is ComfyUI's own
 #   (comfy/ldm/minimax/model.py, vendored), and so are the text encoder and the VAE. What ComfyUI
-#   keeps around them is mirrored here, citing its lines (v0.46.4):
+#   keeps around them is mirrored here, citing its lines (v0.50.0):
 #
 #     - model_detection.py:401-434, the settings read off the file (detect), the PDD heads' grid
 #       from its metadata;
 #     - MiniMaxH3ImageModelSampling (ldm/minimax/sampling.py:7-32), the sigmas KSampler's
 #       schedulers run on (sampling);
-#     - model_base.MiniMaxH3Image and MiniMaxH3.extra_conds (model_base.py:2256-2302,
+#     - model_base.MiniMaxH3Image and MiniMaxH3.extra_conds (model_base.py:2292-2339,
 #       2431-2443), the model ComfyUI samples (MiniMaxH3Image, over adapter.BaseModel);
 #     - model_lora_keys_unet's entries for it (lora.py:426-434, lora_keys);
-#     - CLIPLoader of type minimax on the Qwen3-VL 32B file (sd.py:1853-1855, 2126-2128,
+#     - CLIPLoader of type minimax on the Qwen3-VL 32B file (sd.py:1906-1908, 2126-2128,
 #       TextEncoder);
-#     - MiniMaxH3ImageConditioning (nodes_minimax_h3.py:673-747) on a source the edit template
-#       sizes with two ResizeImageMaskNode (nodes_post_processing.py:356-416): TextEncoder.encode
+#     - MiniMaxH3ImageConditioning (nodes_minimax_h3.py:702-776) on a source the edit template
+#       sizes with two ResizeImageMaskNode (nodes_post_processing.py:362-433): TextEncoder.encode
 #       and MiniMaxH3Image.edit.
 #
 #==================================================================================================
@@ -141,7 +141,7 @@ def _upscale(image, width, height, method):
 def _source(image, match=False):
     """The edit template's source: LoadImage, then ResizeImageMaskNode's scale_total_pixels to
     4 MP and scale_to_multiple_cover on the 32 grid, both by area
-    (nodes_post_processing.py:356-366, 380-416). With `match`, a smaller image keeps its size:
+    (nodes_post_processing.py:362-372, 380-416). With `match`, a smaller image keeps its size:
     only one past 4 MP shrinks."""
     image = adapter.load_image(image)
 
@@ -166,7 +166,7 @@ def _source(image, match=False):
 
 
 def _short_edge(image, low, high):
-    """_size_short_edge then _resize_to (nodes_minimax_h3.py:679-689): the IMAGE with its short
+    """_size_short_edge then _resize_to (nodes_minimax_h3.py:708-718): the IMAGE with its short
     edge inside [low, high], each side on the canvas grid, lanczos; untouched at its size."""
     width, height = image.shape[2], image.shape[1]
     scale = min(max(min(width, height), low), high) / min(width, height)
@@ -180,7 +180,7 @@ def _short_edge(image, low, high):
 class MiniMaxH3Image(adapter.BaseModel):
     """model_base.MiniMaxH3Image around ComfyUI's transformer: the (1, 24, 1, h, w) latent, the
     sigma × 1000 as its timestep, and the conditions extra_conds made once for the generation.
-    Its forward is _apply_model's (model_base.py:223-265): the latent and conditioning cast to the
+    Its forward is _apply_model's (model_base.py:229-271): the latent and conditioning cast to the
     compute dtype, ComfyUI's transformer run on them, its output in float32 as ComfyUI samples
     in."""
 
@@ -202,11 +202,11 @@ class MiniMaxH3Image(adapter.BaseModel):
             self._edit = None
 
     def extra_conds(self, context, tags, shape, seed, device):
-        """MiniMaxH3.extra_conds and MiniMaxH3Image's (model_base.py:2256-2302, 2433-2441) for a
+        """MiniMaxH3.extra_conds and MiniMaxH3Image's (model_base.py:2292-2339, 2433-2441) for a
         latent of `shape`: the text through the condition projection and the token refiner once,
         and the payload (the token tags, the references and their latents, KSampler's seed, the
         packed layout). Before sampling, as ComfyUI makes them."""
-        # MiniMaxH3ImageConditioning's reference latents (nodes_minimax_h3.py:692-708): each
+        # MiniMaxH3ImageConditioning's reference latents (nodes_minimax_h3.py:721-737): each
         # source at a short edge within 1024 to 2048, through ComfyUI's VAE (in [-1, 1], one
         # frame). Encoded after the text encoder and before the transformer, since the VAE sizes
         # its tiles to the free VRAM: this order gives ComfyUI's images exactly.
@@ -228,7 +228,7 @@ class MiniMaxH3Image(adapter.BaseModel):
             payload["text_token_tags"] = tags.cpu()
         if refs is not None:
             payload["refs"] = refs
-        # _cond_latents (model_base.py:2304-2309): the references' latents, no keyframe or audio
+        # _cond_latents (model_base.py:2341-2346): the references' latents, no keyframe or audio
         payload["cond_video_latents"] = [r["latent"] for r in refs or ()]
         payload["cond_audio_latents"] = []
         payload["seed"] = seed
@@ -255,9 +255,9 @@ class MiniMaxH3Image(adapter.BaseModel):
 
 
 class TextEncoder(adapter.CLIP):
-    """CLIPLoader of type minimax on ComfyUI's Qwen3-VL 32B file (sd.py:1853-1855, 2126-2128),
+    """CLIPLoader of type minimax on ComfyUI's Qwen3-VL 32B file (sd.py:1906-1908, 2126-2128),
     as its own state dict names it; `encode` is MiniMaxH3ImageConditioning's
-    (nodes_minimax_h3.py:736-739)."""
+    (nodes_minimax_h3.py:765-768)."""
 
     def __init__(self, path, dtype=None):
         sd = adapter.load_clip_sd(path)

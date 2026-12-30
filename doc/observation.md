@@ -220,6 +220,25 @@ ComfyUI's (frames and sound decoded); from launch to the saved video 60.3 s agai
 64.8 s against 64.8 s. comfy-minimax-h3-quality is identical with the experimental H3's graph in
 ComfyUI too.
 
+Re-recorded on 2026-12-30 for the v0.50 re-sync, turbo and ComfyUI v0.50.0 both warm (`--warmup
+--repeat 2`, each side's fastest of two runs). FLUX.2 9B Distilled and FLUX.3 were measured the
+same way without being recorded:
+
+| Engine | Mode | turbo | ComfyUI | turbo vs ComfyUI | launch to image | images |
+|---|---|---|---|---|---|---|
+| comfy-flux2-4b | text to image | 2.29 s | 2.65 s | −13% | 13.4 / 14.3 s | 47.9 dB |
+| comfy-flux2-9b-distilled | text to image | 3.18 s | 3.32 s | −4% | 13.3 / 13.6 s | 39.1 dB |
+| comfy-flux3-6b | text to image | 3.39 s | 3.44 s | −1% | 12.2 / 12.2 s | 36.6 dB |
+| comfy-qwen-image-2-1-turbo | text to image | 3.60 s | 3.62 s | 0% | 16.5 / 16.6 s | 43.6 dB |
+| comfy-qwen-image-2-1-turbo | image to image | 3.72 s | 3.95 s | −5% | 21.5 / 25.5 s | 47.7 dB |
+| comfy-minimax-h3-image | text to image | 4.99 s | 5.48 s | −8% | 19.0 / 20.7 s | identical |
+| comfy-minimax-h3-image | image to image | 8.71 s | 8.85 s | −1% | 24.3 / 24.7 s | identical |
+| comfy-seedvr2-3b-upscale | image to image (2x) | 1.72 s | 1.79 s | −3% | 11.1 / 10.7 s | identical |
+
+FLUX.3 was at 42.0 dB before. Its model did not change upstream nor did ours, the int8 ops and
+kernels under it did on both sides; the cause was not traced. Without `--warmup` the side that
+runs first reads the transformer cold: turbo was +58% on FLUX.2 9B Distilled and +38% on FLUX.3.
+
 Turbo-only on the same run (no ComfyUI graph, or a stock engine): comfy-flux2-9b 5.99 s (edit
 6.53), comfy-flux2-4b edit 5.73, comfy-flux2-9b-distilled edit 3.57, comfy-flux3-6b edit 5.18,
 comfy-qwen-image-2-1 7.90 (edit 8.92), flux2-4b 4.52 (edit 4.57), flux2-9b 4.90 (edit 5.60),
@@ -390,6 +409,10 @@ Read with care:
   and comfy-minimax-h3-image are `SAME` as their references on both sides, turbo's H3-Image
   identical to ComfyUI v0.46.4's; single runs, so their timings say nothing
   (`doc/COMFYUI_046_RESYNC_PLAN.md`).
+- **v0.50 re-sync (v0.46.4 → v0.50.0).** On the L40S at 1024 every engine measured samples level
+  with ComfyUI v0.50.0 or faster, the figures under "L40S on Modal". Both sides' images differ
+  from their v0.46.4 references, so those were recorded again. comfy-krea2-turbo-edit-identity,
+  run once a side, took 14.22 s against 14.47 s.
 
 ### ComfyUI's own models
 

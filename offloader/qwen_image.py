@@ -17,13 +17,13 @@
 #   ComfyUI's Qwen-Image (Qwen-Image-Edit 2511 among them), behind the call diffusers'
 #   QwenImagePipeline makes. The transformer is ComfyUI's own (comfy/ldm/qwen_image/model.py,
 #   vendored), and so is the text encoder. What ComfyUI keeps around them is mirrored here, citing
-#   its lines (v0.46.4):
+#   its lines (v0.50.0):
 #
-#     - model_detection.py:1014-1023, the settings read off the file (detect);
-#     - model_base.QwenImage (model_base.py:2702-2733), the model ComfyUI samples (QwenImage,
+#     - model_detection.py:1018-1027, the settings read off the file (detect);
+#     - model_base.QwenImage (model_base.py:2770-2801), the model ComfyUI samples (QwenImage,
 #       over adapter.BaseModel);
 #     - model_lora_keys_unet's entries for it (lora.py:337-350, lora_keys);
-#     - CLIPLoader of type qwen_image on a Qwen2.5-VL-7B file (sd.py:2039-2048, TextEncoder);
+#     - CLIPLoader of type qwen_image on a Qwen2.5-VL-7B file (sd.py:2100-2109, TextEncoder);
 #     - TextEncodeQwenImageEditPlus (nodes_qwen.py:75-109): its text in TextEncoder.encode, its
 #       reference latents in QwenImage.edit.
 #
@@ -41,7 +41,7 @@ import comfy.ldm.qwen_image.model as qwen_image
 import comfy.text_encoders.qwen_image
 import comfy.utils
 
-# supported_models.py:2180-2183: the flow shift ComfyUI samples Qwen-Image with (multiplier 1.0,
+# supported_models.py:2212-2215: the flow shift ComfyUI samples Qwen-Image with (multiplier 1.0,
 # the model takes the sigma as its timestep).
 SHIFT = 1.15
 
@@ -54,7 +54,7 @@ _TEMPLATE = ("<|im_start|>system\nDescribe the key features of the input image (
 
 
 def detect(sd):
-    """model_detection.py:1014-1023 (no key prefix): the transformer's settings off its file."""
+    """model_detection.py:1018-1027 (no key prefix): the transformer's settings off its file."""
     num_layers = adapter.count_blocks(sd, "transformer_blocks.{}.")
 
     config = {"image_model": "qwen_image", "in_channels": sd["img_in.weight"].shape[1],
@@ -81,7 +81,7 @@ class QwenImage(adapter.BaseModel):
     """model_base.QwenImage around ComfyUI's transformer, called the way diffusers'
     QwenImagePipeline calls its own: packed latent tokens, (c, 2, 2) per token, the sigma as its
     timestep and the text encoder's output. Its forward is _apply_model's
-    (model_base.py:223-265): the latents and conditioning cast to the compute dtype, ComfyUI's
+    (model_base.py:229-271): the latents and conditioning cast to the compute dtype, ComfyUI's
     transformer run on them with the references of `edit`, its output in float32 as ComfyUI
     samples in."""
 
@@ -93,7 +93,7 @@ class QwenImage(adapter.BaseModel):
     def edit(self, images, vae):
         """TextEncodeQwenImageEditPlus's reference latents (nodes_qwen.py:93-99) for one
         generation: each image at about 1024x1024 on the 8 grid, encoded by `vae` before sampling,
-        into the model's latent space (process_latent_in, model_base.py:2715-2720: Wan21's, the
+        into the model's latent space (process_latent_in, model_base.py:2783-2788: Wan21's, the
         statistics of the VAE's config)."""
         mean = torch.tensor(vae.config.latents_mean).view(1, -1, 1, 1, 1)
         std = torch.tensor(vae.config.latents_std).view(1, -1, 1, 1, 1)
@@ -102,7 +102,7 @@ class QwenImage(adapter.BaseModel):
         for image in images:
             pixels = _scale(adapter.load_image(image), 1024 * 1024, 8)[..., :3]
 
-            # Framed as sd.py:1521-1525 frames an image batch: cuDNN picks its kernel by the
+            # Framed as sd.py:1568-1572 frames an image batch: cuDNN picks its kernel by the
             # strides, so another framing of the same values rounds the first convolution apart.
             pixels = pixels.movedim(-1, 1).movedim(1, 0).unsqueeze(0)
             latent = vae.encode(pixels.mul(2).sub(1))
@@ -154,7 +154,7 @@ class QwenImage(adapter.BaseModel):
 
 
 class TextEncoder(adapter.CLIP):
-    """CLIPLoader of type qwen_image on ComfyUI's Qwen2.5-VL-7B file (sd.py:2039-2048), and the
+    """CLIPLoader of type qwen_image on ComfyUI's Qwen2.5-VL-7B file (sd.py:2100-2109), and the
     encode TextEncodeQwenImageEditPlus runs (nodes_qwen.py:75-109)."""
 
     def __init__(self, path):

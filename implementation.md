@@ -52,7 +52,7 @@ The runner discovers `backend/<mode>/` and drives it through this interface only
 | `prepare(pipe)` | `load_models_gpu` of the sampling models (the encoder loads at encode, as each ComfyUI node loads its own model): place them on the compute device; mark them the current prompt (`PromptModelTracker`); `pre_run` each patcher, as a sampling run does, so a model declaring `current_patcher` can ask it for `get_free_memory`. A model declaring `memory_usage_factor` (supported_models.py's, `lumina2.py`: 2.8) is left out: it loads once right after the pipeline's `prepare_latents`, before the first step, through `BaseModel.prepare_sampling`, with sampler_helpers' estimate for that latent (model_base.memory_required), as KSampler loads it once the noise exists, so a big latent's activations do not push part of the model out every step |
 | `reclaim(pipe)` | end a run the VAE decode did not end (`_end_sampling`: `current_patcher = None` as ComfyUI's `cleanup` does, then `node_teardown`; a VAE decode *before* sampling ends the run too, and the transformer then never loads, so bound such a decode as an encode), then `free_memory` + `soft_empty_cache` between generations; end the prompt |
 | `release(pipe)` | `detach` each patcher |
-| `comfy_vae(path, config, tiled=None)` | opt in to ComfyUI's own VAE: the model comfy/sd.py builds for the VAE file (its code vendored under `comfy/ldm/`), read as VAELoader reads it (`load_torch_file`, file slices under VBAR) and run as sd.py's VAE class runs it, behind the calls a diffusers pipeline makes. `adapter.ComfyVAE` mirrors sd.py: the model and settings a file gets (`_comfy_vae_model`), device, dtype and patcher (dynamic under VBAR), `decode` / `encode` through `load_models_gpu` with the out-of-memory fallback to its tiles, or tiled from the start at `tiled`'s pixel tile and overlap as a template's VAEEncodeTiled / VAEDecodeTiled nodes run a VAE that tiles itself; `resync.md` lists the mirrored lines. Used by `comfy-qwen-image-2-1` (Wan 2.2 layout), `comfy-krea2-turbo` and `comfy-qwen-image-edit-2511` (Wan 2.1), `comfy-moss-image` (FLUX.2, its small decoder, in fp16 as ComfyUI picks it), `comfy-minimax-h3-image` (the MiniMax-H3-Image VAE, a 2D ViT decoder that tiles itself and decodes to [0, 1]), the comfy-seedvr2 upscalers (the SeedVR2 causal 3D VAE, tiled at 512/128, its latent scaled by `format_encoded`), the comfy-minimax-h3 engines (MiniMax H3's video VAE, a causal 3D encoder and ViT decoder writing its chunks into the output, int8 through ComfyUI's mixed-precision ops, and its audio VAE). The file's metadata comes along, as VAELoader reads it; a model decoding to its own range declares an identity `process_output`, the others' output is clamped to the [-1, 1] a diffusers pipeline takes. |
+| `comfy_vae(path, config)` | opt in to ComfyUI's own VAE: the model comfy/sd.py builds for the VAE file (its code vendored under `comfy/ldm/`), read as VAELoader reads it (`load_torch_file`, file slices under VBAR) and run as sd.py's VAE class runs it, behind the calls a diffusers pipeline makes. `adapter.ComfyVAE` mirrors sd.py: the model and settings a file gets (`_comfy_vae_model`), device, dtype and patcher (dynamic under VBAR), `decode` / `encode` through `load_models_gpu` with the out-of-memory fallback to its tiles; `resync.md` lists the mirrored lines. Used by `comfy-qwen-image-2-1` (Wan 2.2 layout), `comfy-krea2-turbo` and `comfy-qwen-image-edit-2511` (Wan 2.1), `comfy-moss-image` (FLUX.2, its small decoder, in fp16 as ComfyUI picks it), `comfy-minimax-h3-image` (the MiniMax-H3-Image VAE, a 2D ViT decoder that tiles itself and decodes to [0, 1]), the comfy-seedvr2 upscalers (the SeedVR2 causal 3D VAE, its latent scaled by `format_encoded`), the comfy-minimax-h3 engines (MiniMax H3's video VAE, a causal 3D encoder and ViT decoder writing its chunks into the output, int8 through ComfyUI's mixed-precision ops, and its audio VAE). The file's metadata comes along, as VAELoader reads it; a model decoding to its own range declares an identity `process_output`, the others' output is clamped to the [-1, 1] a diffusers pipeline takes. |
 | `comfy_sampler(model, sampler, scheduler, file=None)` | opt in to ComfyUI's own KSampler for a template that samples otherwise than diffusers' schedulers: `adapter.FlowSampler`, behind the scheduler calls a pipeline makes (`set_timesteps`, `timesteps`, `sigmas`, `step`), on ComfyUI's model `model`'s flow shift, or on the model sampling its adapter reads off the transformer's `file` (`sampling`: MiniMax-H3-Image's PDD grid, or only a multiplier, the shift then its module's `SHIFT`, 1 without one: MiniMax H3, SeedVR2); the pipeline sets its `seed`. The `simple`, `normal` and `beta` schedulers, `euler`, `res_multistep` and `er_sde` with its seeded noise, bit-identical to ComfyUI's on CUDA; `resync.md` lists the mirrored lines. Used by `comfy-moss-image`, `comfy-minimax-h3-image`, the comfy-seedvr2 upscalers and the comfy-minimax-h3 engines. |
 
 All GPL-derived code lives in this package; the calling runner stays GPL-free.
@@ -184,7 +184,7 @@ Measures: [doc/observation.md](doc/observation.md#compute-parity-with-comfyui).
   cast, so no RAM blow-up), compute runs fp16. ComfyUI enforces this *inside* its native model; the
   diffusers model doesn't, so we reproduce the same dtype discipline from outside via forward
   hooks, each mirroring a specific comfy cast:
-    - input cast ← `model_base.py:213` (`xc = xc.to(dtype)`);
+    - input cast ← `model_base.py:219` (`xc = xc.to(dtype)`);
     - **per-leaf input cast** ← `lumina/model.py:859` (`t_embedder(..., dtype=x.dtype)`) — the
       crux: diffusers computes the time-embed/adaLN in fp32, so `norm(x) * scale` promotes to fp32
       and `cast_bias_weight` then casts weights to fp32, dropping every matmul onto the fp32
@@ -209,16 +209,17 @@ Measures: [doc/observation.md](doc/observation.md#compute-parity-with-comfyui).
   pressure bigger activations leave less VRAM for weight residency, so more re-streaming per
   step, which we hide behind compute while ComfyUI pays it serially.
 - **`use_comfy_attention`** — a verbatim copy of `comfy.ops.scaled_dot_product_attention`
-  (`comfy/ops.py:58-109`): on CUDA it forces ComfyUI's SDPA priority (`ops.SDPA_BACKEND_PRIORITY`,
-  `[FLASH, CUDNN, EFFICIENT, MATH]` since v0.39, read from the vendored ops so a re-sync carries
-  it) **per call**, but only for large inputs (`q.nelement() >= 1024*128`); small attentions use
-  torch's default backend, and a masked GQA call repeats K/V when no backend runs GQA natively
-  (`ops.repeat_kv_for_gqa`, as comfy does). We reproduce it
-  (rather than import it) because it calls `F.sdpa` internally, so pointing torch's `F.sdpa` at it
-  self-recurses; instead we patch `torch.nn.functional.scaled_dot_product_attention` once
-  (diffusers calls it by attribute) and delegate to the saved original. **The per-call size gate
-  matters:** forcing cuDNN on *every* attention (incl. small inputs, which comfy skips) can pick
-  a nondeterministic cuDNN plan; copying comfy's gate verbatim is deterministic.
+  (`comfy/ops.py:67-118`): on CUDA it forces ComfyUI's SDPA priority (`ops.SDPA_BACKEND_PRIORITY`,
+  `[FLASH, CUDNN, EFFICIENT, MATH]` since v0.39, cuDNN first on some NVIDIA GPUs under Windows
+  since v0.50, read from the vendored ops so a re-sync carries it) **per call**, but only for
+  large inputs (`q.nelement() >= 1024*128`); small attentions use torch's default backend, and a
+  masked GQA call repeats K/V when no backend runs GQA natively (`ops.repeat_kv_for_gqa`, as comfy
+  does). We reproduce it (rather than import it) because it calls `F.sdpa` internally, so pointing
+  torch's `F.sdpa` at it self-recurses; instead we patch
+  `torch.nn.functional.scaled_dot_product_attention` once (diffusers calls it by attribute) and
+  delegate to the saved original. **The per-call size gate matters:** forcing cuDNN on *every*
+  attention (incl. small inputs, which comfy skips) can pick a nondeterministic cuDNN plan; copying
+  comfy's gate verbatim is deterministic.
   **Dtype-mismatch coercion:** under manual_cast (fp16 compute on a bf16 checkpoint) some native HF
   models leave the attention inputs mismatched (transformers' qwen3 RoPE, in flux2's text encoder,
   promotes q,k to fp32 while v stays fp16), and torch's SDPA requires one dtype. We coerce
@@ -313,7 +314,7 @@ Measures and parity: [doc/observation.md](doc/observation.md#minimax-h3-video).
 Measures and the findings behind it: [doc/observation.md](doc/observation.md#the-node-boundary).
 
 - **Each node loads its own model.** ComfyUI's teardown also marks every model's pins inactive
-  (`reset_cast_buffers`, `model_management.py:1476`), and only the next node's `load_models_gpu`
+  (`execution.py:578-580`), and only the next node's `load_models_gpu`
   marks its model active again; CLIPTextEncode loads the encoder, KSampler the sampling models
   (`prepare_sampling`). Loading all of them once in `prepare` would leave the transformer as
   inactive as the encoder while sampling, swapping pins between its own blocks every step. So
@@ -322,8 +323,9 @@ Measures and the findings behind it: [doc/observation.md](doc/observation.md#the
 
 - **The encode→sampler boundary, honoured: a fixed seed is deterministic.**
   Root cause: **ComfyUI tears down the offload state after every node**
-  (`comfy/execution.py:559-563`: `cleanup_prefetch_queues` + `reset_cast_buffers` +
-  `vbars_reset_watermark_limits`, in that order), so CLIPTextEncode's per-stream cast buffers,
+  (`execution.py:573-582`: `cleanup_prefetch_queues` + `reset_cast_buffers` + the
+  pins marked inactive + `vbars_reset_watermark_limits` + `cleanup_ephemeral_models`, in that
+  order), so CLIPTextEncode's per-stream cast buffers,
   prefetch queues and VBAR watermarks are gone before KSampler starts. A diffusers pipeline has
   **no node boundary**: `encode_prompt` flows straight into the denoise loop, so the text encoder's
   stream/buffer state would leak into the transformer's forwards: with 2 async offload streams it
@@ -336,19 +338,19 @@ Measures and the findings behind it: [doc/observation.md](doc/observation.md#the
 - **The sampler→VAE boundary (`install_tiled_vae_fallback`).**
   Same bug class at the pipeline's other seam: ComfyUI's KSampler node ENDS before VAEDecode, so
   the teardown has run and `VAE.decode` then hands its working-memory estimate to
-  `load_models_gpu(memory_required=memory_used_decode(...))` (comfy/sd.py:1374-1376), whose guts
+  `load_models_gpu(memory_required=memory_used_decode(...))` (comfy/sd.py:1419-1421), whose guts
   are `free_memory(max(inference_memory, memory_required + extra_reserved_memory()))`
-  (model_management.py:940,997) — the DiT is evicted through free_memory's CONTROLLED path before
+  (model_management.py:947,997) — the DiT is evicted through free_memory's CONTROLLED path before
   the VAE's first kernel. A diffusers pipeline calls `vae.decode` inside the same `__call__`, so
   the DiT stays pinned into the decode, and both halfway fixes crash: without the pre-free, the
   OOM poisons the context and even the tiled retry / tensor deallocs abort (C++ throw in a
   destructor → terminate); with only the watermark reset, the first cudnn workspace request evicts
   on demand INSIDE the allocator and aborts on the VAE's first conv3d. Fix, comfy verbatim: at
   `vae.decode`/`encode`, `node_teardown()` + the `memory_used` estimate (comfy's own Wan-2.1 /
-  AutoencoderKL constants, sd.py:891-892 / :510-511, keyed only off tensor rank) + `free_memory`,
-  then comfy's OOM fallback (sd.py:1408-1415: `raise_non_oom`, warn, flag-retry OUTSIDE the except
+  AutoencoderKL constants, sd.py:918-919 / :510-511, keyed only off tensor rank) + `free_memory`,
+  then comfy's OOM fallback (sd.py:1453-1460: `raise_non_oom`, warn, flag-retry OUTSIDE the except
   so the exception's tensor refs can gc, tiled via diffusers' `enable_tiling`: the same 256px/64px
-  tile comfy starts from, sd.py:1431-1432, though since v0.39 comfy then resizes a 3D tile to its
+  tile comfy starts from, sd.py:1476-1477, though since v0.39 comfy then resizes a 3D tile to its
   VRAM budget). A VAE may carry its own estimates, as comfy's VAE class does (`memory_used_decode`
   / `memory_used_encode(shape, dtype)`). When even that cannot be freed, the call tiles up front:
   the one deviation from comfy, which only tiles after an OOM, because running a diffusers VAE into
@@ -482,6 +484,18 @@ Measures and the findings behind it: [doc/observation.md](doc/observation.md#the
   that crosses a change or lands on a repeated block checked by hand). Not mirrored: a
   tokenizer embedded in a file's metadata, which none of the engines' text encoders carries
   (resync.md).
+- **v0.50 re-sync (v0.46.4 → v0.50.0, comfy-aimdo 0.6.0 → 0.6.2, comfy-kitchen 0.2.41 → 0.2.45,
+  torch unchanged).** 32 vendored files changed upstream and five join the copy (`model_state.py`,
+  `ldm/modules/torus.py`, `text_encoders/dflash.py`, `token_stream.py`, `tokenizer.py`: ComfyUI's
+  own tokenizers in place of transformers'). Mirrored: the node teardown marks the pins inactive
+  itself and releases the models kept for one node (`cleanup_ephemeral_models`); Qwen-Image 2.1's
+  prefix cache loads as a `ModelState`, its uncond named (`cond_or_uncond`) so ComfyUI leaves it
+  out of its allocation graph; a VAE that tiles itself gets ComfyUI's tile sizes on an
+  out-of-memory retry (SeedVR2, whose template left the tiled VAE nodes, `comfy_vae`'s `tiled`
+  going with them); Krea 2 gives its dynamic units, and its edits run in the allocation
+  graph ComfyUI's forward opens around the node pack; the SDPA body's priority overrides. The
+  vendored package takes the name `comfy`: `from comfy import X` loaded X twice, which v0.50's
+  relative imports turned into an error. The other mirrored lines only moved.
 - **ComfyUI's own models: Qwen-Image 2.1, FLUX.3, Krea 2, FLUX.2, Z-Image, Qwen-Image and
   MOSS-Image (v0.45.4).** An engine names ComfyUI's model instead of building a diffusers one
   (`transformer["model"]`), and its adapter runs ComfyUI's transformer (vendored with what it
@@ -524,7 +538,7 @@ Measures and the findings behind it: [doc/observation.md](doc/observation.md#the
   A stock repo may keep its diffusers transformer elsewhere than `transformer/` (MiniMax-H3-Image's
   `transformer_diffusers`): the pipeline names it (`transformer_folder`) and `load_pipe` streams it
   from there. `load_comfy_single_file` archives the model's dtypes as it builds it, as model_base
-  does (model_base.py:199): the patcher loads a file's tensor in its layer's archived dtype, so a
+  does (model_base.py:205): the patcher loads a file's tensor in its layer's archived dtype, so a
   float32 bias in a bf16 layer is bf16, as in ComfyUI. `load_streamed` keeps a diffusers model's
   `_keep_in_fp32_modules` in float32, as `from_pretrained` does. `install_prefetch` takes a
   top-level `ModuleList` of blocks only (each with layers of its own): a list of bare Linears of

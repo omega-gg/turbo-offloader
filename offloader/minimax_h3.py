@@ -17,22 +17,22 @@
 #   ComfyUI's MiniMax H3, the audio-video model, behind the calls a pipeline makes. The
 #   transformer is ComfyUI's own (comfy/ldm/minimax/model.py, vendored), and so are the text
 #   encoder and the two VAEs. What ComfyUI keeps around them is mirrored here, citing its lines
-#   (v0.46.4):
+#   (v0.50.0):
 #
 #     - model_detection.py:401-434, the settings read off the file, its audio branch (detect);
-#     - supported_models.MiniMaxH3 (supported_models.py:987-1013) with ModelSamplingAV
-#       (model_sampling.py:289-357): flow sampling at shift 12, ModelSamplingDiscreteFlow's
+#     - supported_models.MiniMaxH3 (supported_models.py:988-1014) with ModelSamplingAV
+#       (model_sampling.py:300-368): flow sampling at shift 12, ModelSamplingDiscreteFlow's
 #       multiplier, the audio stream carried at audio_scale = shift / audio_shift (sampling);
-#     - model_base.MiniMaxH3 and _apply_model (model_base.py:223-265, 2226-2307), the model ComfyUI
-#       samples on the flat pack of the video and audio latents (samplers.py:1281-1284), with
-#       MiniMaxH3ImageToVideo's keyframes (nodes_minimax_h3.py:150-179) at cfg 1, one branch
+#     - model_base.MiniMaxH3 and _apply_model (model_base.py:229-271, 2226-2307), the model ComfyUI
+#       samples on the flat pack of the video and audio latents (samplers.py:1298-1301), with
+#       MiniMaxH3ImageToVideo's keyframes (nodes_minimax_h3.py:151-180) at cfg 1, one branch
 #       (MiniMaxH3, over adapter.BaseModel);
 #     - MiniMaxH3ReferenceToVideo's references and MiniMaxH3AddGuide's frames and audio
-#       (nodes_minimax_h3.py:87-95, 182-381), loaded as LoadImage and LoadAudio load them
+#       (nodes_minimax_h3.py:88-96, 182-381), loaded as LoadImage and LoadAudio load them
 #       (MiniMaxH3.reference_to_video, add_guide);
 #     - model_lora_keys_unet's entries for it (lora.py:421-432, lora_keys);
 #     - CLIPLoader of type minimax on the Qwen3-VL 32B file, as MiniMaxH3ImageToVideo encodes
-#       with it (nodes_minimax_h3.py:172-173, TextEncoder).
+#       with it (nodes_minimax_h3.py:173-174, TextEncoder).
 #
 #==================================================================================================
 
@@ -74,13 +74,13 @@ def detect(sd, config):
 
 
 def _resize(image, width, height, crop):
-    """_resize (nodes_minimax_h3.py:80-84): the IMAGE through common_upscale, lanczos."""
+    """_resize (nodes_minimax_h3.py:81-85): the IMAGE through common_upscale, lanczos."""
     samples = image[..., :3].movedim(-1, 1)
     return comfy.utils.common_upscale(samples, width, height, "lanczos", crop).movedim(1, -1)
 
 
 def _canvas(width, height):
-    """adapt_canvas (nodes_minimax_h3.py:67-78): a 768 short edge within 768*1344 pixels, each
+    """adapt_canvas (nodes_minimax_h3.py:68-79): a 768 short edge within 768*1344 pixels, each
     side on the 32 grid."""
     ratio = width / height
     w, h = (BASE_SHORT_EDGE * ratio, BASE_SHORT_EDGE) if ratio >= 1.0 else \
@@ -93,7 +93,7 @@ def _canvas(width, height):
 
 
 def _encode(vae, image):
-    """VAE.encode of an IMAGE (sd.py:1518-1567), one frame or a video's: in [-1, 1], its frames
+    """VAE.encode of an IMAGE (sd.py:1564-1614), one frame or a video's: in [-1, 1], its frames
     on the time axis, its latent in float32 where the IMAGE is."""
     return vae.encode(image.movedim(-1, 0).unsqueeze(0) * 2.0 - 1.0).latent_dist.mode()
 
@@ -109,8 +109,8 @@ def _soundtrack(path):
 
 
 def _encode_audio(audio_vae, audio):
-    """_encode_ref_audio (nodes_minimax_h3.py:87-95): the AUDIO resampled to the VAE's rate, then
-    encoded as VAE.encode takes it, vae_encode_crop_pixels (sd.py:1250-1272) cutting it to a
+    """_encode_ref_audio (nodes_minimax_h3.py:88-96): the AUDIO resampled to the VAE's rate, then
+    encoded as VAE.encode takes it, vae_encode_crop_pixels (sd.py:1278-1300) cutting it to a
     whole number of latent frames, centered, and to the VAE's 2 channels, a mono one repeated;
     its latent and length."""
     waveform, rate = audio["waveform"], audio["sample_rate"]
@@ -131,7 +131,7 @@ def _encode_audio(audio_vae, audio):
 
 
 def sampling(weight_file):
-    """ModelSamplingAV (model_sampling.py:289-357) for adapter.FlowSampler: flow at SHIFT
+    """ModelSamplingAV (model_sampling.py:300-368) for adapter.FlowSampler: flow at SHIFT
     (comfy_sampler passes it) with the default multiplier, the model's timestep sigma × 1000. The
     audio stream rides the same schedule, scaled by MiniMaxH3.audio_scale."""
     return {"multiplier": 1000.0}
@@ -141,7 +141,7 @@ class MiniMaxH3(adapter.BaseModel):
     """model_base.MiniMaxH3 around ComfyUI's transformer: the flat pack of the video
     (1, 24, t, h, w) and audio (1, 32, 2, t) latents, the sigma × 1000 as its timestep, and the
     conditions extra_conds made once for the generation. Its forward is _apply_model's
-    (model_base.py:223-265): the pack cast to the compute dtype and split into its two latents,
+    (model_base.py:229-271): the pack cast to the compute dtype and split into its two latents,
     ComfyUI's transformer run on them, its two outputs packed back in float32 as ComfyUI samples
     in."""
 
@@ -152,7 +152,7 @@ class MiniMaxH3(adapter.BaseModel):
 
     def reference_to_video(self, references, vae, audio_vae, width, height, frame_count,
                            ref_image_size="match"):
-        """MiniMaxH3ReferenceToVideo (nodes_minimax_h3.py:259-381) on `references`, PIL images,
+        """MiniMaxH3ReferenceToVideo (nodes_minimax_h3.py:260-410) on `references`, PIL images,
         {"video": path} and audio paths in order: the images first, each down to the output's area
         on the 32 grid (`ref_image_size` "match") or to a 2048 short edge ("max", the node's best
         identity, slower) and encoded, then the videos (330-366: their frames on the
@@ -222,7 +222,7 @@ class MiniMaxH3(adapter.BaseModel):
 
     def add_guide(self, keyframes, shapes, frame_idx, vae=None, image=None, audio_vae=None,
                   audio=None):
-        """MiniMaxH3AddGuide (nodes_minimax_h3.py:182-256) for latents of `shapes`: a PIL image
+        """MiniMaxH3AddGuide (nodes_minimax_h3.py:183-257) for latents of `shapes`: a PIL image
         center-cropped to the canvas and encoded, or an audio path encoded and cut to what is left
         of the soundtrack, anchored at `frame_idx` (negative: from the end), appended to
         `keyframes`."""
@@ -248,7 +248,7 @@ class MiniMaxH3(adapter.BaseModel):
         keyframes.append(keyframe)
 
     def extra_conds(self, context, tags, keyframes, shapes, seed, device, refs=None):
-        """MiniMaxH3.extra_conds (model_base.py:2256-2309) for latents of `shapes` (the video's and
+        """MiniMaxH3.extra_conds (model_base.py:2292-2346) for latents of `shapes` (the video's and
         the audio's): the text through the condition projection and the token refiner once, and
         the payload (the token tags, the keyframes, the references, their latents, KSampler's seed,
         the audio scale, the packed layout). Before sampling, as ComfyUI makes them."""
@@ -262,7 +262,7 @@ class MiniMaxH3(adapter.BaseModel):
             payload["keyframes"] = keyframes
         if refs:
             payload["refs"] = refs
-        # _cond_latents (model_base.py:2304-2309): the keyframes' latents, then the references',
+        # _cond_latents (model_base.py:2341-2346): the keyframes' latents, then the references',
         # those they have (a reference video without a soundtrack has no audio latent)
         refs = refs or []
         payload["cond_video_latents"] = [b["latent"] for b in keyframes + refs
@@ -283,7 +283,7 @@ class MiniMaxH3(adapter.BaseModel):
     def forward(self, hidden_states, timestep, context, minimax_payload, latent_shapes,
                 sample_sigmas, return_dict=False):
         options = self.transformer_options()
-        options["sample_sigmas"] = sample_sigmas  # samplers.py:1228-1229
+        options["sample_sigmas"] = sample_sigmas  # samplers.py:1239-1240
 
         t = timestep.float().reshape(-1).expand(hidden_states.shape[0])
 
@@ -300,12 +300,12 @@ class MiniMaxH3(adapter.BaseModel):
 
 class TextEncoder(h3_image.TextEncoder):
     """CLIPLoader of type minimax on ComfyUI's Qwen3-VL 32B file, as minimax_h3_image's;
-    `encode` is MiniMaxH3ImageToVideo's (nodes_minimax_h3.py:172-173)."""
+    `encode` is MiniMaxH3ImageToVideo's (nodes_minimax_h3.py:173-174)."""
 
     def encode(self, text, images=(), items=None):
         """The conditioning and its token tags: the keyframes as the node sized them, each
         labeled "<Picture n>: " before the prompt (the tokenizer's default), or
-        MiniMaxH3ReferenceToVideo's reference `items` (nodes_minimax_h3.py:374)."""
+        MiniMaxH3ReferenceToVideo's reference `items` (nodes_minimax_h3.py:375)."""
         cond, extra = self.encode_from_tokens(self.tokenize(text, images=list(images),
                                                             minimax_ref_items=items))
 

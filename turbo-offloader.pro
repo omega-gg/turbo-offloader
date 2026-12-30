@@ -38,6 +38,7 @@ OTHER_FILES += offloader/comfy/__init__.py          \
                offloader/comfy/options.py           \
                offloader/comfy/model_management.py  \
                offloader/comfy/model_patcher.py     \
+               offloader/comfy/model_state.py       \
                offloader/comfy/memory_management.py \
                offloader/comfy/model_prefetch.py    \
                offloader/comfy/ops.py               \
@@ -58,6 +59,7 @@ OTHER_FILES += offloader/comfy/clip_model.py                                    
                offloader/comfy/sd1_clip.py                                          \
                offloader/comfy/sdxl_clip.py                                         \
                offloader/comfy/text_encoders/bpe_tokenizer.py                       \
+               offloader/comfy/text_encoders/dflash.py                              \
                offloader/comfy/text_encoders/flux.py                                \
                offloader/comfy/text_encoders/krea2.py                               \
                offloader/comfy/text_encoders/llama.py                               \
@@ -76,6 +78,8 @@ OTHER_FILES += offloader/comfy/clip_model.py                                    
                offloader/comfy/text_encoders/qwen_vl.py                             \
                offloader/comfy/text_encoders/sd3_clip.py                            \
                offloader/comfy/text_encoders/t5.py                                  \
+               offloader/comfy/text_encoders/token_stream.py                        \
+               offloader/comfy/text_encoders/tokenizer.py                           \
                offloader/comfy/text_encoders/z_image.py                             \
 
 # Vendored ComfyUI model code: the VAEs and transformers run as ComfyUI's own.
@@ -106,6 +110,7 @@ OTHER_FILES += offloader/comfy/ldm/chroma_radiance/layers.py            \
                offloader/comfy/ldm/modules/diffusionmodules/model.py    \
                offloader/comfy/ldm/modules/diffusionmodules/util.py     \
                offloader/comfy/ldm/modules/sub_quadratic_attention.py   \
+               offloader/comfy/ldm/modules/torus.py                     \
                offloader/comfy/ldm/moss_image/model.py                  \
                offloader/comfy/ldm/qwen_image/model.py                  \
                offloader/comfy/ldm/qwen_image21/model.py                \

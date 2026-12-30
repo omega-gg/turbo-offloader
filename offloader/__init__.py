@@ -383,14 +383,14 @@ def _finalize_pipe(p, patchers, load_device, cpu_stream, compute_dtype):
         p.encode_prompt = _encode_on_te
 
     # ComfyUI's sampler->VAE node boundary (DiT VBAR residency becomes evictable before the VAE
-    # needs VRAM) + its OOM fallback: regular decode/encode, retry tiled (comfy/sd.py:1408).
+    # needs VRAM) + its OOM fallback: regular decode/encode, retry tiled (comfy/sd.py:1453).
     # KSampler ends before VAEDecode; a reference's VAEEncode runs before sampling starts.
     adapter.install_tiled_vae_fallback(
         p, node_boundary=lambda kind: _end_sampling(p) if kind == "decoding" else node_teardown())
 
     # The TE->transformer node boundary ComfyUI has and a diffusers pipeline doesn't: run comfy's
     # per-node teardown once the encoder is done, before the denoise loop, exactly as
-    # comfy/execution.py:559-563 does between CLIPTextEncode and KSampler. Installed BEFORE the
+    # execution.py:573-582 does between CLIPTextEncode and KSampler. Installed BEFORE the
     # cache so it is the encoder's own boundary -- a cache hit never runs the encoder, so (like a
     # cached comfy node) it needs no teardown. Each node loads its own model: CLIPTextEncode the
     # encoder, then KSampler the sampling models (prepare_sampling). The teardown marks every
@@ -520,16 +520,14 @@ def load_pipe_comfy(pipeline_cls, transformer, text_encoder, components, dtype, 
                           manual_cast or dtype)
 
 
-def comfy_vae(path, config, tiled=None):
+def comfy_vae(path, config):
     """Opt in to ComfyUI's own VAE: the model comfy/sd.py builds for the VAE file at `path` (its
     code vendored under comfy/ldm/), read and run the way ComfyUI does, behind the calls a
     diffusers pipeline makes. `config` is what the pipeline reads off the VAE's config (z_dim,
-    latent statistics). `tiled`, a (tile_size, overlap) pair in pixels, runs it as the
-    VAEEncodeTiled and VAEDecodeTiled nodes do, for a template that names them. See
-    adapter.ComfyVAE and adapter._comfy_vae_model."""
+    latent statistics). See adapter.ComfyVAE and adapter._comfy_vae_model."""
     from . import adapter
 
-    return adapter.ComfyVAE(path, config, tiled)
+    return adapter.ComfyVAE(path, config)
 
 
 def comfy_latent_upscaler(path):
@@ -569,7 +567,7 @@ def prepare(pipe):
     A generation is ComfyUI's prompt: mark its models in use by the current prompt
     (PromptModelTracker, as comfy/execution.py does per node output), so pin eviction under host
     RAM pressure takes other models' pins before the running ones'. reclaim() ends it. As a
-    sampling run does (comfy/samplers.py:1260), pre_run hands a model declaring `current_patcher`
+    sampling run does (comfy/samplers.py:1277), pre_run hands a model declaring `current_patcher`
     (as ComfyUI's BaseModel does) its patcher, for get_free_memory. Its cleanup() is left out: from
     reclaim(), its eject of the dynamic model trips aimdo's VBAR warnings."""
     patchers = getattr(pipe, "_offloader_patchers", None)
@@ -599,10 +597,11 @@ def _sampling_patchers(pipe):
 
 def node_teardown():
     """ComfyUI's per-NODE offloader teardown, verbatim: cleanup_prefetch_queues +
-    reset_cast_buffers + vbars_reset_watermark_limits, in that order: what comfy runs in the
-    `finally` after EVERY node execution when the offloader is on (comfy/execution.py:559-563). It
-    resets the block prefetch queues (and aborts a malloc graph), the globally-cached per-stream
-    cast buffers and the VBAR watermarks.
+    reset_cast_buffers + the pins marked inactive + vbars_reset_watermark_limits +
+    cleanup_ephemeral_models, in that order: what comfy runs in the `finally` after EVERY node
+    execution when the offloader is on (execution.py:573-582). It resets the block prefetch queues
+    (and aborts a malloc graph), the globally-cached per-stream cast buffers and the VBAR
+    watermarks, and releases the models kept for one node (Qwen-Image 2.1's prefix cache).
 
     ComfyUI gets these boundaries for free because its graph is nodes: CLIPTextEncode ends, the
     teardown runs, THEN KSampler starts. A diffusers pipeline has no such boundary -- encode_prompt
@@ -624,14 +623,20 @@ def node_teardown():
 
         mm.reset_cast_buffers()
 
+        for model in mm.loaded_models():
+            if model is not None and model.is_dynamic():
+                model.model.dynamic_pins[model.load_device]["active"] = False
+
         import comfy_aimdo.model_vbar as mv
         mv.vbars_reset_watermark_limits()
+
+        mm.cleanup_ephemeral_models()
     except Exception:
         print(traceback.format_exc(), flush=True)
 
 
 def _end_sampling(pipe):
-    """KSampler's end: the run's end as ComfyUI's cleanup() marks it (model_patcher.py:1337-1338),
+    """KSampler's end: the run's end as ComfyUI's cleanup() marks it (model_patcher.py:1343-1344),
     then the node's teardown. A model declaring current_patcher drops it, and with it what it
     keeps for one run (Qwen-Image 2.1's prefix cache), before the VAE needs the memory. The rest
     of cleanup() stays out, see prepare."""

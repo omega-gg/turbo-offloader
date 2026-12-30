@@ -16,10 +16,10 @@
 #
 #   ComfyUI's Krea 2, behind the call diffusers' Krea2Pipeline makes. The transformer is ComfyUI's
 #   own (comfy/ldm/krea2/model.py, vendored), its file loaded as it is. What ComfyUI keeps around
-#   it is mirrored here, citing its lines (v0.46.4):
+#   it is mirrored here, citing its lines (v0.50.0):
 #
-#     - model_detection.py:1077-1090, the settings read off the file (detect);
-#     - model_base.Krea2 (model_base.py:2836-2863), the model ComfyUI samples (Krea2, over
+#     - model_detection.py:1086-1099, the settings read off the file (detect);
+#     - model_base.Krea2 (model_base.py:2915-2945), the model ComfyUI samples (Krea2, over
 #       adapter.BaseModel);
 #     - model_lora_keys_unet's entries for it (lora.py:373-382, lora_keys).
 #
@@ -39,13 +39,14 @@ from . import adapter
 
 import comfy.ldm.common_dit
 import comfy.ldm.krea2.model as krea2
+import comfy.model_prefetch
 import comfy.text_encoders.krea2
 import comfy.utils
 from comfy.ldm.flux.layers import timestep_embedding
 
 
 def detect(sd):
-    """model_detection.py:1077-1090 (no key prefix): the transformer's settings off its file."""
+    """model_detection.py:1086-1099 (no key prefix): the transformer's settings off its file."""
     head_dim = 128
     first_w = sd["first.weight"]  # (features, channels*patch^2)
 
@@ -139,7 +140,7 @@ def _ref_attn_bias(boosts, txtlen, slens, tgtlen, device, dtype):
 class Krea2(adapter.BaseModel):
     """model_base.Krea2 around ComfyUI's transformer, called the way diffusers' Krea2Pipeline calls
     its own: packed latent tokens, the text encoder's layer stack and the sequence's position ids,
-    which give the target's grid. Its forward is _apply_model's (model_base.py:223-265): the
+    which give the target's grid. Its forward is _apply_model's (model_base.py:229-271): the
     latents and conditioning cast to the compute dtype, ComfyUI's transformer run on them, its
     output in float32 as ComfyUI samples in. Within `edit`, references join the sequence as the
     node pack's Krea2EditModelPatch adds them (__init__.py:295-427)."""
@@ -148,6 +149,10 @@ class Krea2(adapter.BaseModel):
         super().__init__(diffusion_model, config, dtype)
         self._grid = (None, None)  # the target's grid of the last position ids
         self._edit = None
+
+    def get_dynamic_vram__units(self):
+        # model_base.py:2920-2921
+        return list(self.diffusion_model.blocks), []
 
     @contextlib.contextmanager
     def edit(self, images, vae, height, width, boosts, positions):
@@ -193,7 +198,9 @@ class Krea2(adapter.BaseModel):
         if self._edit is None:
             out = m(x, timestep.float(), context, transformer_options=self.transformer_options())
         else:
-            out = self._edit_forward(x, timestep.float(), context)
+            # The node pack's wrapper runs in the scope ComfyUI's forward opens (model.py:285).
+            with comfy.model_prefetch.malloc_graph_scope(x.device):
+                out = self._edit_forward(x, timestep.float(), context)
 
         out = rearrange(out.float(), "b c (h ph) (w pw) -> b (h w) (c ph pw)", ph=p, pw=p)
         return (out,)
@@ -279,7 +286,7 @@ class Krea2(adapter.BaseModel):
 
 
 class TextEncoder(adapter.CLIP):
-    """CLIPLoader of type krea2 on ComfyUI's Qwen3-VL-4B file (sd.py:2104-2107), and
+    """CLIPLoader of type krea2 on ComfyUI's Qwen3-VL-4B file (sd.py:2166-2169), and
     the encode its graphs run: CLIPTextEncode, or with reference images the node pack's
     Krea2EditGroundedEncode (__init__.py:428-524), the images seen by the vision encoder."""
 

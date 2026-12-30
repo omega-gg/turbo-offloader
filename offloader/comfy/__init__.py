@@ -24,9 +24,9 @@
 #   turboCLI:` comment-outs. Re-sync = re-copy the files then re-apply that short list.
 #
 #   Source snapshots (bump together with the files):
-#       ComfyUI       4fcb66254e833ef1f22a81f8bcdd033b57579618  (v0.46.4)
-#       comfy-aimdo   68088de9dce9f5e32231fccf230938769c5562da  (v0.6.0)
-#       comfy-kitchen cbc44a5b7cc3b8f910ef76ae5251c94971eb05d1  (v0.2.41, pip-installed)
+#       ComfyUI       908b255d84823bcd8449ce149bdd1ef3706a6490  (v0.50.0)
+#       comfy-aimdo   8d6077b58333d651ea46cef4ab880a8adb7ac9ce  (v0.6.2)
+#       comfy-kitchen ad95d1c60679cc449d42258892885935eef7d591  (v0.2.45, pip-installed)
 #
 #==================================================================================================
 
@@ -38,6 +38,10 @@
 import sys as _sys
 
 _sys.modules.setdefault("comfy", _sys.modules[__name__])
+
+# `from comfy import X` (text_encoders/qwen_image.py's sd1_clip) goes by the package's own name:
+# without this it would load X a second time, as offloader.comfy.X.
+__name__ = "comfy"
 
 # comfy_aimdo is the CUDA-only VBAR accelerator (cuMemAddressReserve etc.); it is absent on CPU/MPS
 # builds. Every vendored `import comfy_aimdo.X` line is kept verbatim; when the real package is
