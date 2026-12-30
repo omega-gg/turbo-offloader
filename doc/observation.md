@@ -414,6 +414,19 @@ Read with care:
   from their v0.46.4 references, so those were recorded again. comfy-krea2-turbo-edit-identity,
   run once a side, took 14.22 s against 14.47 s.
 
+### Weights straight to VRAM
+
+comfy-ideogram-4-6 on a Modal L40S (48 GB, its 19 GB of weights on a Volume, which ComfyUI does
+not count as a fast disk), warm, 2026-12-30: launch to image 16.6-17.2 s with the weights pinned
+in RAM on their way, 11.7-12.2 s with ComfyUI's `fast_disk` or `--disable-pinned-memory`, the same
+image. The pinned buffers' pages, 19 GB of new memory to fault in, cost more than the read. Not
+measured: a card that just holds the models and evicts the text encoder while sampling, whose
+next prompt reads it again from the files instead of its pins.
+
+With a LoRA, comfy-qwen-image-edit-2511-lightning (720 patches on 20.5 GB of fp8 weights, an edit
+at 1024) gives the same image both ways. It is no longer its L40S reference of 2026-12-08, which
+predates the v0.50 re-sync.
+
 ### ComfyUI's own models
 
 - **Qwen-Image-Edit 2511 (`qwen_image.py`).** On `comfy_sampler`: diffusers' scheduler and

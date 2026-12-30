@@ -425,7 +425,9 @@ Measures and the findings behind it: [doc/observation.md](doc/observation.md#the
 - **Pinning matches ComfyUI.** comfy-aimdo pins the streamed working set lazily per
   module up to `MAX_PINNED_MEMORY` (40% RAM on Windows), degrading via `_steal_pin` past that; the
   weight VBAR survives `reset_cast_buffers` between gens, so there is **no per-gen re-fault**.
-  Since v0.39, off a fast disk (`fast_disk` False) comfy also pins VBAR-backed weights.
+  Since v0.39, off a fast disk (`fast_disk` False) comfy also pins VBAR-backed weights. Where
+  the card holds every model of the pipe, `_finalize_pipe` sets `fast_disk` whatever the disk:
+  each weight is read once, straight to VRAM, and only one that finds no room there is pinned.
   turbo drives the same vendored path ComfyUI does — see
   [`doc/COMFYUI_OFFLOAD_MAP.md`](doc/COMFYUI_OFFLOAD_MAP.md).
 - **Why not the static ModelPatcher.** The static lowvram path pins the full model up front

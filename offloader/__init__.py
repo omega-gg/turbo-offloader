@@ -340,6 +340,15 @@ def _finalize_pipe(p, patchers, load_device, cpu_stream, compute_dtype):
     p._offloader_patchers = patchers
     p._offloader_device = load_device
 
+    # A card that holds every model reads each weight once: ComfyUI's fast disk policy then, the
+    # weights straight to VRAM, whatever the disk. Filling a pinned host copy first costs more
+    # than the read. A weight that finds no room in VRAM is still pinned (comfy/ops.py:291).
+    if (all(patcher.is_dynamic() for patcher in patchers)
+            and sum(patcher.model_size() for patcher in patchers) + mm.minimum_inference_memory()
+            <= mm.get_free_memory(load_device)):
+        for patcher in patchers:
+            patcher.model.dynamic_pins[load_device]["fast_disk"] = True
+
     # Diffusers reads _execution_device (read-only) from where the first module sits, which the
     # offloader moves: a text encoder off the compute device (CPU on MPS), a transformer loading
     # once sampling starts (prepare_sampling), no text encoder. ComfyUI samples on the patcher's
