@@ -522,10 +522,10 @@ Measures and the findings behind it: [doc/observation.md](doc/observation.md#the
   which `ComfyVAE` imports only for a `return_dict` output; Z-Image (`lumina2.py`) is ComfyUI's
   NextDiT, the diffusers call's 1 - sigma and negated output mapped onto ComfyUI's. Qwen-Image
   (`qwen_image.py`) runs Qwen-Image-Edit 2511 as TextEncodeQwenImageEditPlus does, under a short
-  loop of the engine's own on `comfy_sampler` (KSampler, the template's ModelSamplingAuraFlow given
-  as its `shift` over the model's `SHIFT`; diffusers' scheduler and pipeline do not give its
-  images). Its references go to the transformer through `edit`, VAE-encoded before the text as the
-  node does (it matters below), each image framed as sd.py frames an image batch (cuDNN picks a
+  loop of the engine's own, without diffusers, on `comfy_sampler` (KSampler, the template's
+  ModelSamplingAuraFlow given as its `shift` over the model's `SHIFT`; diffusers' scheduler and
+  pipeline do not give its images). Its references (`reference`) are VAE-encoded before the text as
+  the node does (it matters below), each framed as sd.py frames an image batch (cuDNN picks a
   convolution's kernel by the strides, so the same pixels with the frame axis inserted otherwise
   round the VAE's first layer differently). On a GPU that holds only part of the transformer
   (a 4 GB A1000), the weights the VBAR makes resident in each step follow the free VRAM of the
