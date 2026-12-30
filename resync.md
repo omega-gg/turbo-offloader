@@ -130,7 +130,7 @@ around the model is mirrored there (v0.50.0):
 
 | upstream | in offloader/ | what |
 |---|---|---|
-| `load_diffusion_model_state_dict`, sd.py:2544-2639; model_base.py:192-205 | `adapter.load_comfy_single_file` | the file read, its quantization, ComfyUI's ops for the storage and compute dtypes (sd.py:2613-2622), the build, its dtypes archived (model_base.py:205: the patcher loads a file's tensor in its layer's dtype) and the weight load, assigned only under a dynamic patcher (sd.py:2635) |
+| `load_diffusion_model_state_dict`, sd.py:2544-2639; model_base.py:192-205 | `adapter.load_comfy_single_file` | the file read, its quantization, ComfyUI's ops for the storage and compute dtypes (sd.py:2613-2622), the build, its dtypes archived (model_base.py:205: the patcher loads a file's tensor in its layer's dtype) and the weight load, assigned under a dynamic patcher (sd.py:2635), or when the file is in the model's dtype (`adapter.lazy_layers`: the layers built without weights, ops.py:618-657, as under aimdo) |
 | `BaseModel`, model_base.py:182-284 (`_apply_model`'s options, :254-257); `model_lora_keys_unet`'s generic entries, lora.py:200-207 | `adapter.BaseModel` | what every model shares: what the patcher and the pipeline read off it (a `cache_context` that keeps nothing), its LoRA keys |
 | `count_blocks`, model_detection.py:9-20 | `adapter.count_blocks` | how many blocks a prefix numbers, for each model's `detect` |
 | the grids `process_img` builds per image (e.g. ldm/flux/model.py, ldm/flux3/model.py) | `adapter.id_grids` | each grid's size off a pipeline's position ids, read once per run |
@@ -145,6 +145,7 @@ around the model is mirrored there (v0.50.0):
 | model_detection.py:273-329, :359-362 | `flux2.detect` | FLUX.2's settings off its file |
 | `Flux.process_unet_state_dict`, supported_models.py:758-765 | `flux2.process` | the QK norms' scales as weights (FLUX.2 and FLUX.3) |
 | `model_base.Flux2` and `Flux`, model_base.py:1008-1138; `BaseModel._apply_model`, model_base.py:229-271 | `flux2.Flux2` | the model ComfyUI samples: the text left-padded to 512, guidance 3.5, the references by index |
+| `Flux2Scheduler`, nodes_flux.py:185-211; `sample_euler`, k_diffusion/sampling.py:190-212 | turboCLI's `comfy_flux2_4b.py` | the sigmas and the steps of the engine's own loop |
 | `model_lora_keys_unet`, lora.py:276-290 | `flux2.Flux2.lora_keys` | its diffusers names, the fused `linear1`'s qkv |
 | model_detection.py:263-272 | `flux3.detect` | FLUX.3's settings off its file |
 | `model_base.Flux3`, model_base.py:1141-1171; `BaseModel._apply_model`, model_base.py:229-271 | `flux3.Flux3` | the model ComfyUI samples; a flow map's step target as `sample_sigmas`, and its text and references run every step (:1141) |
@@ -203,7 +204,7 @@ does. sd.py is not vendored (see above), so what it does for a text encoder is m
 
 | upstream | in offloader/ | what |
 |---|---|---|
-| `CLIP`, sd.py:252-317, :340-351, :416-447, :449-463, :479-484 | `adapter.CLIP` | the tokenizer, the model behind its patcher, the encode |
+| `CLIP`, sd.py:252-317, :340-351, :416-447, :449-463, :479-484 | `adapter.CLIP` | the tokenizer, the model behind its patcher, the encode; a file in the model's dtype assigned too, as `load_comfy_single_file` does |
 | `llama_detect`, text_encoders/hunyuan_video.py:11-23 (sd.py:1942-1950 picks the file) | `adapter.llama_detect` | a Llama-family encoder's dtype and quantization |
 | `LoadImage`, nodes.py:1782-1789 | `adapter.load_image` | a PIL image as an IMAGE |
 | `load_text_encoder_state_dicts`, sd.py:1957-1967 | `adapter.load_clip_sd`, `adapter.qwen3vl_sd` | the file's renames, a Qwen3-VL file's prefixes |

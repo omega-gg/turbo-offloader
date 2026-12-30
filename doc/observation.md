@@ -30,6 +30,13 @@ compared with ComfyUI is in [BENCHMARKING.md](BENCHMARKING.md).
   file-slice `load_safetensors` instead, so there is no full host mmap and no 1455 — the same
   reason ComfyUI-on-CUDA is fine. A larger page file fixes the CPU case; a 39GB model on a 32GB box
   is edge either way, since materializing it wouldn't fit RAM.
+  A file in the model's dtype is assigned off VBAR too. comfy-flux2-4b on the CPU of a 32 GB
+  Windows box crashed while loading, on Windows' low virtual memory warning: its two bf16 files
+  were copied beside their mapping. Loading them, copied then assigned: 22 s and under 1 s, 28.5
+  and 24.0 GB of commit at the peak (safetensors maps a file twice as it opens it), 21.0 and
+  16.6 GB after, the same image. Assigning alone, without the lazy layers, peaked at 32.9 GB: torch
+  keeps the memory of the weights it built. On CUDA without VBAR, the plain patcher MPS runs on
+  too, an edit is ComfyUI's to the pixel; MPS itself is untested.
 - **`install_encode_cache`.** Validated against ComfyUI's own `generate.sh`: identical cold time,
   encode skipped on a repeat prompt in both.
 

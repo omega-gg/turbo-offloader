@@ -617,6 +617,20 @@ def mixed_precision_operations(compute_dtype, load_device, quant_config):
     return ops.mixed_precision_ops(quant_config, compute_dtype, disabled=disabled)
 
 
+@contextlib.contextmanager
+def lazy_layers(on):
+    """ComfyUI's layers built without their weights, as they are under aimdo (ops.py:618-657): on
+    Windows an allocation counts against the commit limit even when the file's tensors replace
+    it."""
+    memory = comfy.memory_management
+    enabled = memory.aimdo_enabled
+    memory.aimdo_enabled = enabled or on
+    try:
+        yield
+    finally:
+        memory.aimdo_enabled = enabled
+
+
 def load_comfy_single_file(build, weight_file, load_device, dtype, compute_dtype=None,
                            dynamic=True, process=None):
     """A model of ComfyUI's own (vendored under comfy/ldm/) from its single file (or a model's
@@ -626,8 +640,9 @@ def load_comfy_single_file(build, weight_file, load_device, dtype, compute_dtype
     (model_base.py:192-195) and load the file's weights (load_model_weights, sd.py:2632-2635):
     a dynamic patcher's model takes the file's tensors as they are, any other copies them into
     its `dtype`, the storage one (sd.py:2613-2622: fp32 on a CPU, unless streamed), computing in
-    `compute_dtype` (manual_cast) where it differs. `process` is the model's
-    process_unet_state_dict, run after the quant markers. Returns (model, unexpected_keys)."""
+    `compute_dtype` (manual_cast) where it differs. A file already in `dtype` is not copied
+    either. `process` is the model's process_unet_state_dict, run after the quant markers.
+    Returns (model, unexpected_keys)."""
     files = as_files(weight_file)
 
     sd, metadata = {}, None
@@ -651,16 +666,20 @@ def load_comfy_single_file(build, weight_file, load_device, dtype, compute_dtype
     else:
         operations = pick_operations(dtype, compute_dtype, load_device)
 
-    model = build(sd, operations)
-    model.requires_grad_(False)
-    model.eval()
-    # model_base.py:205: each tensor's dtype as built, which the patcher casts the file's to when
-    # it loads it. A float32 file tensor in a layer built in the model's dtype (MiniMax-H3-Image's
-    # float32 biases) is loaded in that dtype, as ComfyUI does, not kept in float32.
-    mm.archive_model_dtypes(model)
-    model._offloader_files = files  # build_dynamic_patcher's fast_disk
+    assign = dynamic or {v.dtype for v in sd.values()} == {dtype}
 
-    _missing, unexpected = model.load_state_dict(sd, strict=False, assign=dynamic)
+    with lazy_layers(assign):
+        model = build(sd, operations)
+        model.requires_grad_(False)
+        model.eval()
+        # model_base.py:205: each tensor's dtype as built, which the patcher casts the file's to
+        # when it loads it. A float32 file tensor in a layer built in the model's dtype
+        # (MiniMax-H3-Image's float32 biases) is loaded in that dtype, as ComfyUI does, not kept in
+        # float32.
+        mm.archive_model_dtypes(model)
+        model._offloader_files = files  # build_dynamic_patcher's fast_disk
+
+        _missing, unexpected = model.load_state_dict(sd, strict=False, assign=assign)
 
     return model, unexpected
 
@@ -787,7 +806,14 @@ class CLIP:
                   "device": mm.text_encoder_initial_device(load_device, offload_device,
                                                            parameters * mm.dtype_size(dtype))}
 
-        self.cond_stage_model = clip(**params)
+        with lazy_layers(True):
+            self.cond_stage_model = clip(**params)
+
+        # A file in the model's dtype is not copied (load_comfy_single_file); any other is, which
+        # takes a model built with its weights.
+        self._assign = {v.dtype for v in state_dict.values()} == self.cond_stage_model.dtypes
+        if not self._assign and not comfy.memory_management.aimdo_enabled:
+            self.cond_stage_model = clip(**params)
 
         for dt in self.cond_stage_model.dtypes:
             if not mm.supports_cast(load_device, dt):
@@ -836,11 +862,12 @@ class CLIP:
         return o[0], (o[2] if len(o) > 2 else {})
 
     def load_sd(self, sd):
-        can_assign = self.patcher.is_dynamic()
+        can_assign = self.patcher.is_dynamic() or self._assign
         self.cond_stage_model.can_assign_sd = can_assign
         for m in self.cond_stage_model.modules():
             m.can_assign_sd = can_assign
-        return self.cond_stage_model.load_sd(sd)
+        with lazy_layers(can_assign):
+            return self.cond_stage_model.load_sd(sd)
 
     def load_model(self, tokens={}):
         memory_used = 0
@@ -1793,8 +1820,6 @@ class ComfyVAE:
     def decode(self, z, return_dict=True):
         # sd.py:1409-1460: load through load_models_gpu with the estimate, tile straight away only
         # for a model declaring its estimate reliable, else try whole and tile on an OOM.
-        from diffusers.models.autoencoders.vae import DecoderOutput
-
         import comfy.model_prefetch
 
         self._build()
@@ -1834,12 +1859,13 @@ class ComfyVAE:
                     x = self.decode_tiled_(z)
         x = self.process_output(x.to(self.output_device, mm.intermediate_dtype()))
         x = x.unsqueeze(2) if framed else x
-        return DecoderOutput(sample=x) if return_dict else (x,)
+        if not return_dict:
+            return (x,)
+        from diffusers.models.autoencoders.vae import DecoderOutput
+        return DecoderOutput(sample=x)
 
     def encode(self, x, return_dict=True):
         # sd.py:1564-1614: the same memory steps; it encodes to the mean.
-        from diffusers.models.modeling_outputs import AutoencoderKLOutput
-
         self._build()
         framed = self.latent_dim == 2 and x.dim() == 5
         device, dtype = x.device, x.dtype
@@ -1871,7 +1897,10 @@ class ComfyVAE:
         mu = mu.to(device, dtype)
         mu = mu.unsqueeze(2) if framed else mu
         dist = SimpleNamespace(mode=lambda: mu, sample=lambda generator=None: mu)
-        return AutoencoderKLOutput(latent_dist=dist) if return_dict else (dist,)
+        if not return_dict:
+            return (dist,)
+        from diffusers.models.modeling_outputs import AutoencoderKLOutput
+        return AutoencoderKLOutput(latent_dist=dist)
 
     def _full_load(self):
         # sd.py's force_full_load=self.disable_offload: a VAE loaded whole.
