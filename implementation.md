@@ -511,14 +511,15 @@ Measures and the findings behind it: [doc/observation.md](doc/observation.md#the
   and key remaps, and `comfy_api()` and `use_comfy_attention_config` went with them. For
   Qwen-Image 2.1 (`qwen_image21.py`) the packed tokens become ComfyUI's latents, the reference's
   vision tokens leave the text as `image_slots`, and the prefix K/V cache, its v0.45 writable slots
-  and the per-block prefetch are ComfyUI's own; the run ends before the VAE decodes, as KSampler
-  ends before VAEDecode, so the cache is gone by then. For FLUX.3 (`flux3.py`) the grids come off
-  the pipeline's ids and a flow map's step target goes in as ComfyUI's `sample_sigmas`. Ideogram
-  4.6 (`ideogram4.py`, v0.50) stands behind diffusers' packed sequence of text, references and
-  image: the grids come off its ids, the tokens go back to latents, and ComfyUI's model drops the
-  prompt's assistant turn itself when there are references. Krea 2's file loads as it is (430/430),
-  and its edits run the comfyui-krea2edit node pack's forward, pixel fit and grounded encode.
-  FLUX.2 (`flux2.py`) is ComfyUI's Flux with model_base.Flux2's conditions
+  and the per-block prefetch are ComfyUI's own, but for the wait its `PrefixCache.layer` misses
+  (`FIXME` in `qwen_image21.py`, gone once ComfyUI has it); the run ends before the VAE decodes,
+  as KSampler ends before VAEDecode, so the cache is gone by then. For FLUX.3 (`flux3.py`) the
+  grids come off the pipeline's ids and a flow map's step target goes in as ComfyUI's
+  `sample_sigmas`. Ideogram 4.6 (`ideogram4.py`, v0.50) stands behind diffusers' packed sequence of
+  text, references and image: the grids come off its ids, the tokens go back to latents, and
+  ComfyUI's model drops the prompt's assistant turn itself when there are references. Krea 2's file
+  loads as it is (430/430), and its edits run the comfyui-krea2edit node pack's forward, pixel fit
+  and grounded encode. FLUX.2 (`flux2.py`) is ComfyUI's Flux with model_base.Flux2's conditions
   (the text left-padded to 512, references by index); Z-Image (`lumina2.py`) is ComfyUI's NextDiT,
   the diffusers call's 1 - sigma and negated output mapped onto ComfyUI's. Qwen-Image
   (`qwen_image.py`) runs Qwen-Image-Edit 2511 as TextEncodeQwenImageEditPlus does, under a short
@@ -527,9 +528,9 @@ Measures and the findings behind it: [doc/observation.md](doc/observation.md#the
   images). Its references go to the transformer through `edit`, VAE-encoded before the text as the
   node does (it matters below), each image framed as sd.py frames an image batch (cuDNN picks a
   convolution's kernel by the strides, so the same pixels with the frame axis inserted otherwise
-  round the VAE's first layer differently). On a GPU that holds only part of the transformer
-  (a 4 GB A1000), the weights the VBAR makes resident in each step follow the free VRAM of the
-  moment, and a resident LoRA-patched fp8 weight is requantized with stochastic rounding (ops.py
+  round the VAE's first layer differently). On a GPU that holds only part of the transformer (a 4
+  GB A1000), the weights the VBAR makes resident in each step follow the free VRAM of the moment,
+  and a resident LoRA-patched fp8 weight is requantized with stochastic rounding (ops.py
   `post_cast`) where a streamed one is patched at full precision, so two runs differ there,
   ComfyUI's too. MOSS-Image (`moss_image.py`) runs behind the official MOSS-Image pipeline's call,
   its uncond's skipped block as SkipLayerGuidanceDiTSimple replaces it, an edit's reference keys

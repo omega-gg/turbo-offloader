@@ -441,6 +441,16 @@ predates the v0.50 re-sync.
   On a GPU that holds only part of the transformer (a 4 GB A1000), the LoRA-patched fp8 weights
   requantized as residency follows the free VRAM: two ComfyUI runs differ there too (33.8 dB),
   turbo within that.
+- **Qwen-Image 2.1's prefix cache with little VRAM.** An edit at 1056x1728 turned into noise on
+  the A1000, not on the L40S, in ComfyUI v0.50.0 too. The offload streams take turns on two VRAM
+  buffers, each waiting for the compute of the turn before; the cache takes a turn beside each
+  block's weights, so its next layer loaded over the one the GPU still read. On the L40S with
+  3.6 GB free: step 1 exact, step 2 55% off, the cache's copy in RAM intact. Without a cache, or
+  with the stream made to wait after each layer, every step is identical to the run with all the
+  memory, at the same speed (0.77 s a step). Waiting before each layer alone left 1.6%; waiting on
+  both streams was exact and slower (0.84 s). A check that slows the steps down hides the race.
+  ComfyUI's PR 18686 adds the same wait. Without that cache (CPU, MPS, or no room for it) the
+  v0.50 re-sync had the engine fail at its first step, `prefix_cache` passed as None; 2026-12-30.
 - **MOSS-Image.** Its VAE is ComfyUI's own: an edit turned a 1% difference in its reference
   (diffusers' VAE in bf16 against ComfyUI's in fp16) into another picture.
 - **Archived dtypes (`load_comfy_single_file`).** Without it MiniMax-H3-Image's float32 biases

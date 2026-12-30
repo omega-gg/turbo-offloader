@@ -34,6 +34,7 @@ import torch
 from . import adapter, qwen_image
 
 import comfy.model_management as mm
+import comfy.model_prefetch
 import comfy.model_state
 import comfy.ldm.qwen_image21.model as qwen_image21
 import comfy.text_encoders.qwen_image21
@@ -60,6 +61,30 @@ def detect(sd):
             "context_in_dim": sd["txt_in.text_norm.weight"].shape[0],
             "mlp_ratio": mlp_ratio,
             "fused_mlp": gate_up is not None}
+
+
+# FIXME: Remove this class, and the line after it, once a re-sync brings ComfyUI's own fix, not in
+#        v0.50.0 (https://github.com/Comfy-Org/ComfyUI/pull/18686, the same wait; resync.md). Its
+#        PrefixCache.layer drops the stream its values come over, which then loads the next layer's
+#        over them while the GPU still reads them: with too little VRAM for the cache, an edit
+#        turned into noise.
+class PrefixCache(qwen_image21.PrefixCache):
+    @contextlib.contextmanager
+    def layer(self, i, device, write):
+        layers = [slot[i] for slot in self.slots]
+
+        with contextlib.ExitStack() as stack:
+            stack.callback(comfy.model_prefetch.cleanup_prefetched_modules, self, layers)
+
+            stream, _ = comfy.model_prefetch.pin_modules(layers, device)
+            if stream is not None:
+                stack.callback(stream.wait_stream, mm.current_stream(device))
+
+            stack.enter_context(super().layer(i, device, write))
+            yield
+
+
+qwen_image21.PrefixCache = PrefixCache
 
 
 class QwenImage21(qwen_image.QwenImage):
@@ -181,7 +206,7 @@ class QwenImage21(qwen_image.QwenImage):
         out = self.diffusion_model(x, timestep.float(), context=context, ref_latents=latents,
                                    image_slots=image_slots,
                                    transformer_options=transformer_options,
-                                   prefix_cache=prefix_cache)
+                                   prefix_cache=prefix_cache or {})
 
         return (out.float().flatten(2).transpose(1, 2),)
 

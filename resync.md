@@ -338,11 +338,19 @@ silently disabling fp8 and the kitchen RoPE.
    On a GPU: ComfyUI's device probe fails without an NVIDIA driver, whatever the flags. On
    Modal, `test/modal.sh exec --gpu 'cd /opt/sky/gg.omega/turbo/backend && ../.venv/bin/python
    -c "..."'` runs them on the working trees.
-5. Diff the upstream code listed in category 3 between the two tags, port any change into
+5. Look for `FIXME` in `offloader/*.py`: a fix of ours that waits for ComfyUI's own. If the new
+   tag has it, remove ours. Pending:
+   - **`PrefixCache` in `qwen_image21.py`**, for ComfyUI's
+     [PR 18686](https://github.com/Comfy-Org/ComfyUI/pull/18686), open on 2026-12-30, not in
+     v0.50.0. The tag has it when `PrefixCache.layer` (ldm/qwen_image21/model.py:265-279) makes
+     the stream `pin_modules` returns wait. Then remove the class, the line after it, the
+     `comfy.model_prefetch` import and the mention in `implementation.md`. Keep `forward`'s
+     `prefix_cache or {}`, for the runs without that cache (CPU, MPS, or no room for it).
+6. Diff the upstream code listed in category 3 between the two tags, port any change into
    `offloader/` and update the cited line numbers, here, in comments and in `implementation.md`:
    `python tests/cite_map.py <old ComfyUI> <new ComfyUI> [--apply] <file>...` re-points them and
    flags the ranges to read by hand.
-6. Verify on CUDA at 512² (seed 42), keeping runs short: flux2-4b, comfy-krea2-turbo and (CPU)
+7. Verify on CUDA at 512² (seed 42), keeping runs short: flux2-4b, comfy-krea2-turbo and (CPU)
    flux2-4b give the same md5 before and after, unless upstream changed numerics on purpose;
    then compare against the ComfyUI install at the same tag, same files and template graph. For
    the VAE, decode one latent with a comfy- engine and with ComfyUI and compare the images. For
@@ -351,5 +359,9 @@ silently disabling fp8 and the kitchen RoPE.
    comfy-minimax-h3-image's images are identical with ComfyUI's (`test/modal.sh run --big
    --repeat 2 --comfy /opt/ComfyUI comfy-minimax-h3-image`): its 6 steps turn any drift into
    another picture, so a mirror off by a bf16 rounding shows there first.
+   Then with little VRAM, where the weights and Qwen-Image 2.1's prefix cache stream: on the
+   L40S, `test/modal.sh run --free 3.6 --mode image-to-image comfy-qwen-image-2-1-turbo` must
+   give the image it gives with all of it (`SAME`). Run that engine on the CPU too: it takes
+   another path there, which v0.50 broke unnoticed.
    The test laptop throttles: interleave the runs (A, B, A, B) and trust a delta only once a
    second pair reproduces it.
