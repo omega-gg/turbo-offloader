@@ -35,8 +35,7 @@ compared with ComfyUI is in [BENCHMARKING.md](BENCHMARKING.md).
   were copied beside their mapping. Loading them, copied then assigned: 22 s and under 1 s, 28.5
   and 24.0 GB of commit at the peak (safetensors maps a file twice as it opens it), 21.0 and
   16.6 GB after, the same image. Assigning alone, without the lazy layers, peaked at 32.9 GB: torch
-  keeps the memory of the weights it built. On CUDA without VBAR, the plain patcher MPS runs on
-  too, an edit is ComfyUI's to the pixel; MPS itself is untested.
+  keeps the memory of the weights it built. MPS is untested.
 - **`install_encode_cache`.** Validated against ComfyUI's own `generate.sh`: identical cold time,
   encode skipped on a repeat prompt in both.
 

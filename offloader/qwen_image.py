@@ -14,9 +14,10 @@
 #
 #==================================================================================================
 #
-#   ComfyUI's Qwen-Image (Qwen-Image-Edit 2511 among them), called on ComfyUI's latents. The
-#   transformer is ComfyUI's own (comfy/ldm/qwen_image/model.py, vendored), and so is the text
-#   encoder. What ComfyUI keeps around them is mirrored here, citing its lines (v0.50.0):
+#   ComfyUI's Qwen-Image (Qwen-Image-Edit 2511 among them), behind the call diffusers'
+#   QwenImagePipeline makes. The transformer is ComfyUI's own (comfy/ldm/qwen_image/model.py,
+#   vendored), and so is the text encoder. What ComfyUI keeps around them is mirrored here, citing
+#   its lines (v0.50.0):
 #
 #     - model_detection.py:1018-1027, the settings read off the file (detect);
 #     - model_base.QwenImage (model_base.py:2770-2801), the model ComfyUI samples (QwenImage,
@@ -24,15 +25,18 @@
 #     - model_lora_keys_unet's entries for it (lora.py:337-350, lora_keys);
 #     - CLIPLoader of type qwen_image on a Qwen2.5-VL-7B file (sd.py:2100-2109, TextEncoder);
 #     - TextEncodeQwenImageEditPlus (nodes_qwen.py:75-109): its text in TextEncoder.encode, its
-#       reference latents in QwenImage.reference.
+#       reference latents in QwenImage.edit.
 #
 #==================================================================================================
 
+import contextlib
 import math
+
+import torch
+from einops import rearrange
 
 from . import adapter
 
-import comfy.latent_formats
 import comfy.ldm.qwen_image.model as qwen_image
 import comfy.text_encoders.qwen_image
 import comfy.utils
@@ -74,31 +78,60 @@ def _scale(image, area, multiple):
 
 
 class QwenImage(adapter.BaseModel):
-    """model_base.QwenImage around ComfyUI's transformer, called on ComfyUI's latents: the noisy
-    one, its sigma, the text encoder's output and the references' latents. Its forward is
-    _apply_model's (model_base.py:229-271): the latents and conditioning cast to the compute
-    dtype, the output in float32 as ComfyUI samples in."""
+    """model_base.QwenImage around ComfyUI's transformer, called the way diffusers'
+    QwenImagePipeline calls its own: packed latent tokens, (c, 2, 2) per token, the sigma as its
+    timestep and the text encoder's output. Its forward is _apply_model's
+    (model_base.py:229-271): the latents and conditioning cast to the compute dtype, ComfyUI's
+    transformer run on them with the references of `edit`, its output in float32 as ComfyUI
+    samples in."""
 
-    latent_format = comfy.latent_formats.Wan21()
+    def __init__(self, diffusion_model, config, dtype):
+        super().__init__(diffusion_model, config, dtype)
+        self._refs = None
 
-    def reference(self, image, vae):
-        """TextEncodeQwenImageEditPlus's reference latent (nodes_qwen.py:93-99) of an image: at
-        about 1024x1024 on the 8 grid, encoded by `vae`, into the model's latent space
-        (process_latent_in, model_base.py:2783-2788)."""
-        pixels = _scale(adapter.load_image(image), 1024 * 1024, 8)[..., :3]
+    @contextlib.contextmanager
+    def edit(self, images, vae):
+        """TextEncodeQwenImageEditPlus's reference latents (nodes_qwen.py:93-99) for one
+        generation: each image at about 1024x1024 on the 8 grid, encoded by `vae` before sampling,
+        into the model's latent space (process_latent_in, model_base.py:2783-2788: Wan21's, the
+        statistics of the VAE's config)."""
+        mean = torch.tensor(vae.config.latents_mean).view(1, -1, 1, 1, 1)
+        std = torch.tensor(vae.config.latents_std).view(1, -1, 1, 1, 1)
 
-        # Framed as sd.py:1568-1572 frames an image batch: cuDNN picks its kernel by the strides,
-        # so another framing of the same values rounds the first convolution apart.
-        pixels = pixels.movedim(-1, 1).movedim(1, 0).unsqueeze(0)
-        latent = vae.encode(pixels.mul(2).sub(1), return_dict=False)[0].mode()
-        return self.latent_format.process_in(latent)
+        refs = []
+        for image in images:
+            pixels = _scale(adapter.load_image(image), 1024 * 1024, 8)[..., :3]
 
-    def forward(self, x, sigma, context, mask=None, refs=()):
+            # Framed as sd.py:1568-1572 frames an image batch: cuDNN picks its kernel by the
+            # strides, so another framing of the same values rounds the first convolution apart.
+            pixels = pixels.movedim(-1, 1).movedim(1, 0).unsqueeze(0)
+            latent = vae.encode(pixels.mul(2).sub(1))
+            refs.append((latent.latent_dist.mode().float().cpu() - mean) / std)
+
+        self._refs = refs
+        try:
+            yield
+        finally:
+            self._refs = None
+
+    def forward(self, hidden_states, timestep, encoder_hidden_states,
+                encoder_hidden_states_mask=None, img_shapes=None, **kwargs):
         dtype = self._dtype
-        return self.diffusion_model(x.to(dtype), sigma.expand(x.shape[0]).float(),
-                                    context.to(dtype), attention_mask=mask,
-                                    ref_latents=[r.to(x.device, dtype) for r in refs] or None,
-                                    transformer_options=self.transformer_options()).float()
+        _, h, w = img_shapes[0][0]
+
+        x = rearrange(hidden_states, "b (h w) (c ph pw) -> b c 1 (h ph) (w pw)", h=h, w=w, ph=2,
+                      pw=2).to(dtype)
+
+        refs = None if self._refs is None else [r.to(x) for r in self._refs]
+        mask = encoder_hidden_states_mask
+        if mask is not None:
+            mask = mask.long()  # as the text encoder hands it over
+
+        out = self.diffusion_model(x, timestep.float(), encoder_hidden_states.to(dtype),
+                                   attention_mask=mask, ref_latents=refs,
+                                   transformer_options=self.transformer_options())
+
+        return (rearrange(out.float(), "b c 1 (h ph) (w pw) -> b (h w) (c ph pw)", ph=2, pw=2),)
 
     def lora_keys(self):
         """model_lora_keys_unet's entries for this model (lora.py:337-350) over the generic ones:
@@ -144,7 +177,7 @@ class TextEncoder(adapter.CLIP):
 
 
 def load(weight_file, config, load_device, dtype, **options):
-    """ComfyUI's transformer for its file."""
+    """ComfyUI's transformer for its file, behind the call diffusers' pipeline makes."""
 
     def build(sd, operations):
         return qwen_image.QwenImageTransformer2DModel(**detect(sd), dtype=dtype,

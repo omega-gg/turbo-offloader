@@ -74,24 +74,44 @@ def process(sd):
 
 
 class Flux2(adapter.BaseModel):
-    """model_base.Flux2 around ComfyUI's transformer, called on ComfyUI's latents: the noisy one,
-    its sigma, the text encoder's output and the references' latents. Its forward is _apply_model's
+    """model_base.Flux2 around ComfyUI's transformer, called the way diffusers' Flux2KleinPipeline
+    calls its own: packed latent tokens with their (t, h, w, l) ids, the target at t 0 and each
+    reference after it, and the text encoder's output. Its forward is _apply_model's
     (model_base.py:229-271) with Flux2's conditions: the text left-padded to 512 tokens
     (model_base.py:1130-1138) and Flux's guidance of 3.5 (:1057-1059), which a model without a
-    guidance embed ignores. It returns the velocity in float32, as ComfyUI samples."""
+    guidance embed ignores."""
 
-    def forward(self, x, sigma, context, refs=()):
+    def __init__(self, diffusion_model, config, dtype):
+        super().__init__(diffusion_model, config, dtype)
+        self._shapes = (None, None)  # the grids of the last ids, read once per run
+
+    def forward(self, hidden_states, timestep, encoder_hidden_states, img_ids, guidance=None,
+                **kwargs):
         dtype = self._dtype
-        batch = x.shape[0]
+        batch = hidden_states.shape[0]
 
+        ids = img_ids[0] if img_ids.ndim == 3 else img_ids
+        if self._shapes[0] is not img_ids:
+            self._shapes = (img_ids, adapter.id_grids(ids, 0))
+        shapes = self._shapes[1]
+
+        # The target's tokens first, then each reference's, a grid each.
+        grids = [t.transpose(1, 2).reshape(batch, -1, h, w).to(dtype)
+                 for t, (h, w) in zip(hidden_states.split([h * w for h, w in shapes], dim=1),
+                                      shapes)]
+        x, refs = grids[0], grids[1:]
+
+        context = encoder_hidden_states
         if context.shape[1] < 512:
             context = F.pad(context, (0, 0, 512 - context.shape[1], 0))
 
-        return self.diffusion_model(x.to(dtype), sigma.expand(batch).float(), context.to(dtype),
-                                    guidance=torch.full((batch,), 3.5, dtype=dtype,
-                                                        device=x.device),
-                                    ref_latents=[r.to(dtype) for r in refs] or None,
-                                    transformer_options=self.transformer_options()).float()
+        out = self.diffusion_model(x, timestep.float(), context.to(dtype),
+                                   guidance=torch.full((batch,), 3.5, dtype=dtype,
+                                                       device=x.device),
+                                   ref_latents=refs or None,
+                                   transformer_options=self.transformer_options())
+
+        return (out.float().flatten(2).transpose(1, 2),)
 
     def lora_keys(self):
         """model_lora_keys_unet's entries for this model (lora.py:276-290) over the generic ones:
@@ -137,7 +157,7 @@ class TextEncoder(adapter.CLIP):
 
 
 def load(weight_file, config, load_device, dtype, **options):
-    """ComfyUI's transformer for its file."""
+    """ComfyUI's transformer for its file, behind the call diffusers' pipeline makes."""
 
     def build(sd, operations):
         unet_config = detect(sd)

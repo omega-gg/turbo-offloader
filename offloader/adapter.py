@@ -1820,6 +1820,8 @@ class ComfyVAE:
     def decode(self, z, return_dict=True):
         # sd.py:1409-1460: load through load_models_gpu with the estimate, tile straight away only
         # for a model declaring its estimate reliable, else try whole and tile on an OOM.
+        from diffusers.models.autoencoders.vae import DecoderOutput
+
         import comfy.model_prefetch
 
         self._build()
@@ -1859,13 +1861,12 @@ class ComfyVAE:
                     x = self.decode_tiled_(z)
         x = self.process_output(x.to(self.output_device, mm.intermediate_dtype()))
         x = x.unsqueeze(2) if framed else x
-        if not return_dict:
-            return (x,)
-        from diffusers.models.autoencoders.vae import DecoderOutput
-        return DecoderOutput(sample=x)
+        return DecoderOutput(sample=x) if return_dict else (x,)
 
     def encode(self, x, return_dict=True):
         # sd.py:1564-1614: the same memory steps; it encodes to the mean.
+        from diffusers.models.modeling_outputs import AutoencoderKLOutput
+
         self._build()
         framed = self.latent_dim == 2 and x.dim() == 5
         device, dtype = x.device, x.dtype
@@ -1897,10 +1898,7 @@ class ComfyVAE:
         mu = mu.to(device, dtype)
         mu = mu.unsqueeze(2) if framed else mu
         dist = SimpleNamespace(mode=lambda: mu, sample=lambda generator=None: mu)
-        if not return_dict:
-            return (dist,)
-        from diffusers.models.modeling_outputs import AutoencoderKLOutput
-        return AutoencoderKLOutput(latent_dist=dist)
+        return AutoencoderKLOutput(latent_dist=dist) if return_dict else (dist,)
 
     def _full_load(self):
         # sd.py's force_full_load=self.disable_offload: a VAE loaded whole.

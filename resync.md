@@ -135,8 +135,8 @@ around the model is mirrored there (v0.50.0):
 | `count_blocks`, model_detection.py:9-20 | `adapter.count_blocks` | how many blocks a prefix numbers, for each model's `detect` |
 | the grids `process_img` builds per image (e.g. ldm/flux/model.py, ldm/flux3/model.py) | `adapter.id_grids` | each grid's size off a pipeline's position ids, read once per run |
 | model_detection.py:1018-1027 | `qwen_image.detect` | Qwen-Image's settings off its file (2511's `index_timestep_zero`) |
-| `model_base.QwenImage`, model_base.py:2770-2801; `BaseModel._apply_model`, model_base.py:229-271 | `qwen_image.QwenImage` | the model ComfyUI samples, called on ComfyUI's latents |
-| `TextEncodeQwenImageEditPlus`, nodes_qwen.py:75-109 | `qwen_image.QwenImage.reference`, `qwen_image._scale` | each reference at about 1024x1024 on the 8 grid, VAE-encoded before sampling |
+| `model_base.QwenImage`, model_base.py:2770-2801; `BaseModel._apply_model`, model_base.py:229-271 | `qwen_image.QwenImage` | the model ComfyUI samples, its references as `edit` hands them |
+| `TextEncodeQwenImageEditPlus`, nodes_qwen.py:75-109 | `qwen_image.QwenImage.edit`, `qwen_image._scale` | each reference at about 1024x1024 on the 8 grid, VAE-encoded before sampling |
 | `model_lora_keys_unet`, lora.py:337-350 | `qwen_image.QwenImage.lora_keys` | its names, a fused `gate_up` (Qwen-Image 2.1's) by its two halves |
 | model_detection.py:997-1016 | `qwen_image21.detect` | Qwen-Image 2.1's settings off its file |
 | `model_base.QwenImage21`, model_base.py:2811-2865; `BaseModel._apply_model`, model_base.py:229-271 | `qwen_image21.QwenImage21`, over `qwen_image.QwenImage` | the model ComfyUI samples: dynamic units, `current_patcher`, the writable prefix cache, the casts around the transformer |
@@ -145,7 +145,6 @@ around the model is mirrored there (v0.50.0):
 | model_detection.py:273-329, :359-362 | `flux2.detect` | FLUX.2's settings off its file |
 | `Flux.process_unet_state_dict`, supported_models.py:758-765 | `flux2.process` | the QK norms' scales as weights (FLUX.2 and FLUX.3) |
 | `model_base.Flux2` and `Flux`, model_base.py:1008-1138; `BaseModel._apply_model`, model_base.py:229-271 | `flux2.Flux2` | the model ComfyUI samples: the text left-padded to 512, guidance 3.5, the references by index |
-| `Flux2Scheduler`, nodes_flux.py:185-211; `sample_euler`, k_diffusion/sampling.py:190-212 | turboCLI's `comfy_flux2_4b.py` | the sigmas and the steps of the engine's own loop |
 | `model_lora_keys_unet`, lora.py:276-290 | `flux2.Flux2.lora_keys` | its diffusers names, the fused `linear1`'s qkv |
 | model_detection.py:263-272 | `flux3.detect` | FLUX.3's settings off its file |
 | `model_base.Flux3`, model_base.py:1141-1171; `BaseModel._apply_model`, model_base.py:229-271 | `flux3.Flux3` | the model ComfyUI samples; a flow map's step target as `sample_sigmas`, and its text and references run every step (:1141) |
