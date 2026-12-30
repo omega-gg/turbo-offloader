@@ -38,7 +38,7 @@ v0.39; none pulls anything off-path), `configurable.py` (imported by `model_patc
 v0.41), `anonymous_file.py` (imported by `utils.py` since v0.45, standard library only),
 `model_state.py` (since v0.50: imported by `model_patcher.py` and the text encoders, and what
 Qwen-Image 2.1's prefix cache loads through), `latent_formats.py` with the `nested_tensor.py` it
-imports (Ideogram 4.6's latent statistics).
+imports (Ideogram 4.6's latent statistics, the previews' color factors).
 
 Packages (whole dir): `comfy_types/`, `weight_adapter/`.
 
@@ -194,6 +194,12 @@ and checked against them bit for bit:
 | `sample_res_multistep` (`res_multistep` at eta 0), k_diffusion/sampling.py:1462-1529 | `FlowSampler._res_multistep` | one res_multistep step: Euler first and onto sigma 0, then the second order step on the previous denoised |
 | `beta_scheduler`, samplers.py:707-719 | `FlowSampler._schedule` | the beta schedule (alpha = beta = 0.6, scipy's ppf) |
 | `sample_er_sde`, k_diffusion/sampling.py:1593-1656; `offset_first_sigma_for_snr`, :168-176; `default_noise_sampler`, :78-88 | `FlowSampler._er_sde`, `_noise` | one ER-SDE step, its noise drawn from the KSampler's seed |
+
+### ComfyUI's quick preview
+
+| upstream | here | what |
+|---|---|---|
+| `Latent2RGBPreviewer`, `preview_to_image`, latent_preview.py:17-28, :60-83 | `preview` (`offloader/__init__.py`) | the color factors and bias of a latent format, to 8 bits; FLUX.2's `latent_rgb_factors_reshape` is its 2x2 patch unfolding |
 
 ### ComfyUI's text encoders, behind a diffusers pipeline's encode
 

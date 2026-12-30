@@ -89,7 +89,7 @@ When you run `text-to-image.sh`, the turboCLI runner drives the offloader throug
   ┌───────────────────────────┐
   │  turboCLI runner (LGPL)   │   CLI / server, engine definitions, diffusers pipelines
   └─────────────┬─────────────┘
-                │  the seam: 8 functions in offloader/__init__.py
+                │  the seam: 13 functions in offloader/__init__.py
   ┌─────────────▼─────────────┐
   │  adapter.py               │   the thin bridge — the only real logic in this package
   └─────────────┬─────────────┘

@@ -23,6 +23,7 @@
 #      supports(engine)                     - True if this backend can place `engine`
 #      load_pipe(model, dtype, ...)         - build a fully-placed diffusers pipeline
 #      prepare/reclaim/release(pipe)        - per-generation / teardown hooks
+#      preview(latent_format, clean, ...)   - a small picture of a latent, for step previews
 #
 #  v2 delegates all offloading to a byte-for-byte vendored ComfyUI snapshot (offloader/comfy/) via
 #  the thin bridge in offloader/adapter.py, so the SAME device-agnostic path serves CPU/CUDA/MPS.
@@ -563,6 +564,46 @@ def comfy_sampler(model, sampler, scheduler, file=None, shift=None):
                                    **module.sampling(file))
 
     return adapter.FlowSampler(sampler, scheduler, shift or module.SHIFT)
+
+
+def preview(latent_format, clean, width, height):
+    """ComfyUI's quick preview (Latent2RGBPreviewer, latent_preview.py:60-83): a small RGB image
+    of `clean`, the denoised estimate a pipeline of width x height samples, by the color factors
+    of ComfyUI's `latent_format` (its class name). It reads any layout the pipelines sample in: a
+    latent, or its tokens, a cell or a 2x2 patch each."""
+    import torch
+    from PIL import Image
+
+    from . import comfy  # noqa: F401
+    import comfy.latent_formats
+
+    factors = getattr(comfy.latent_formats, latent_format)()
+    rgb = torch.tensor(factors.latent_rgb_factors)
+    bias = torch.tensor(factors.latent_rgb_factors_bias)
+
+    if clean.ndim > 3:
+        h, w = clean.shape[-2:]
+        clean = clean[0].flatten(1).T
+    else:
+        # Tokens don't say their grid, which a pipeline may round: the one nearest the image's
+        # shape.
+        clean = clean.reshape(-1, clean.shape[-1])
+        n = len(clean)
+        h = min((d for d in range(1, n + 1) if n % d == 0),
+                key=lambda d: abs(d * width - n // d * height))
+        w = n // h
+
+    channels = len(rgb)
+    p = 1 if clean.shape[-1] == channels else 2
+
+    if latent_format == "Ideogram46":  # its tokens are (row, column, channel)
+        x = clean.reshape(h, w, p, p, channels).permute(0, 2, 1, 3, 4)
+    else:
+        x = clean.reshape(h, w, channels, p, p).permute(0, 3, 1, 4, 2)
+
+    x = x.reshape(h * p, w * p, channels).float() @ rgb.to(x.device) + bias.to(x.device)
+
+    return Image.fromarray(((x + 1.0) / 2.0).clamp(0, 1).mul(0xFF).byte().cpu().numpy())
 
 
 def prepare(pipe):
