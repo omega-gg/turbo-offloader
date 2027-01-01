@@ -3225,6 +3225,7 @@ class Init(helper.Test):
         for gpu, pinned in (True, "1"), (False, "0"):
             self.patch(args, "cpu", False)
             self.patch(torch.cuda, "is_available", lambda: gpu)
+            self.patch(torch.backends.mps, "is_available", lambda: False)
 
             self.enterContext(mock.patch.dict(os.environ,
                                               {"OFFLOADER_DISABLE_PINNED_MEMORY": pinned}))

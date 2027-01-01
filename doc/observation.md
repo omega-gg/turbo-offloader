@@ -461,6 +461,8 @@ counts are the same within 0.5%, but for functions of a few million instructions
 clears its counts when it is switched off, so they are written before, and keeps its last total,
 hence the reset at each start. Torch's profiler misses the end of a tensor made before it
 started, unless an older one had the same address: a call gave 6 or 7 MB, hence the two calls.
+Torch's convolutions also take more memory on some processors, a VAE decode 3385 KiB on GitHub's
+against 2868 here, unless `ONEDNN_MAX_CPU_ISA` is set before torch is imported.
 
 ### Weights straight to VRAM
 

@@ -261,7 +261,8 @@ class QwenImage21Forward(Model):
 
         expected = helper.step(models[1], **theirs)
 
-        self.same(value, expected.float().flatten(2).transpose(1, 2))
+        # NOTE: A Mac doesn't round the two in the same way.
+        self.assertLess((value - expected.flatten(2).transpose(1, 2)).abs().max(), 1e-5)
 
     def test(self):
         path = self.save()

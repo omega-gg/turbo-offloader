@@ -180,5 +180,26 @@ elif [ $1 = "coverage" ]; then
 
     "$venv" tests/unit/check.py "$(getPath "$results/report.json")" $2
 else
+    if [ "$2" != "gpu" ]; then
+
+        # NOTE: The same code on each processor, where these libraries pick one for it, which
+        #       changes the memory too. And one thread: several wait for each other in a loop,
+        #       which is counted. Torch makes them whatever OMP_NUM_THREADS, not over the limit.
+        export OMP_THREAD_LIMIT=1
+        export ATEN_CPU_CAPABILITY=default
+        export ONEDNN_MAX_CPU_ISA=AVX2
+        export MKL_CBWR=COMPATIBLE
+        export OPENBLAS_CORETYPE=Haswell
+        export OPENBLAS_NUM_THREADS=1
+
+        limit="0x10000000"
+
+        GLIBC_TUNABLES="glibc.cpu.x86_rep_movsb_threshold=$limit"
+        GLIBC_TUNABLES="$GLIBC_TUNABLES:glibc.cpu.x86_rep_stosb_threshold=$limit"
+        GLIBC_TUNABLES="$GLIBC_TUNABLES:glibc.cpu.x86_non_temporal_threshold=$limit"
+
+        export GLIBC_TUNABLES
+    fi
+
     "$venv" tests/unit/bench.py "$(getPath "$results")" $2
 fi

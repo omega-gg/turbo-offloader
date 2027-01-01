@@ -64,22 +64,7 @@ void start(void) { CALLGRIND_START_INSTRUMENTATION; CALLGRIND_ZERO_STATS; }
 void stop(void) { CALLGRIND_DUMP_STATS; CALLGRIND_STOP_INSTRUMENTATION; }
 """
 
-# NOTE: The same code on each processor, where these libraries pick one for it, and one thread:
-#       several wait for each other in a loop, which is counted too. Torch makes them whatever
-#       OMP_NUM_THREADS, not over the limit.
-PROCESSOR = {
-    "OMP_THREAD_LIMIT": "1",
-    "ATEN_CPU_CAPABILITY": "default",
-    "MKL_CBWR": "COMPATIBLE",
-    "OPENBLAS_CORETYPE": "Haswell",
-    "OPENBLAS_NUM_THREADS": "1",
-    "GLIBC_TUNABLES": "glibc.cpu.x86_rep_movsb_threshold=0x10000000:"
-                      "glibc.cpu.x86_rep_stosb_threshold=0x10000000:"
-                      "glibc.cpu.x86_non_temporal_threshold=0x10000000"
-}
-
-# The modules of each process, one more has the others. Torch alone takes two minutes to load
-# under valgrind.
+# The modules of each process, one more has the others: they run at the same time.
 SHARES = (("adapter",), ("offloader",), ("flux*", "ideogram4", "krea2", "lumina2"))
 
 
@@ -170,7 +155,7 @@ def valgrind(out, *args, **env):
 
     process = subprocess.run(
         ["valgrind", "--tool=callgrind", "--callgrind-out-file=" + out, "--instr-atstart=no",
-         sys.executable, *args], env={**os.environ, **PROCESSOR, **env}, stdout=subprocess.PIPE,
+         sys.executable, *args], env={**os.environ, **env}, stdout=subprocess.PIPE,
         stderr=subprocess.PIPE, text=True)
 
     if process.returncode:
