@@ -779,7 +779,9 @@ def load_video(path, count=None):
     import numpy
 
     with av.open(path) as container:
-        frames = [f.to_ndarray(format="rgb24")
+        # NOTE: A phone films in landscape, and the file says how many degrees to turn the video.
+        #       rot90 counts in quarter turns.
+        frames = [numpy.rot90(f.to_ndarray(format="rgb24"), f.rotation // 90)
                   for f in itertools.islice(container.decode(video=0), count)]
     if not frames:
         raise ValueError("No video frames decoded.")
