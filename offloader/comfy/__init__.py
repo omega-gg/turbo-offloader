@@ -47,7 +47,7 @@ __name__ = "comfy"
 # builds. Every vendored `import comfy_aimdo.X` line is kept verbatim; when the real package is
 # missing we register empty stand-in submodules here so those imports resolve. All actual
 # comfy_aimdo *usage* in the vendored files is gated on `comfy.memory_management.aimdo_enabled`
-# (default False), so the stand-ins are never dereferenced on CPU/MPS -- only the native
+# (default False), except storage.fast_disk (see below), so on CPU/MPS only the native
 # device-agnostic cast_to path runs. Phase D flips aimdo_enabled True when the real package loads.
 try:
     import comfy_aimdo  # noqa: F401  (real accelerator present -- nothing to stub)
@@ -62,3 +62,7 @@ except ImportError:
         _m = _types.ModuleType("comfy_aimdo." + _sub)
         _sys.modules["comfy_aimdo." + _sub] = _m
         setattr(_stub, _sub, _m)
+
+    # NOTE: On Windows, ComfyUI calls this one even without a GPU (storage.py:80). None means that
+    #       we don't know if the disk is fast.
+    _stub.storage.fast_disk = lambda path: None
