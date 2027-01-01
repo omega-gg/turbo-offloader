@@ -1,0 +1,112 @@
+function	instructions	KiB	torch KiB
+adapter.AddLora	58690772	237	0
+adapter.AssignSd	141465861	93	0
+adapter.AssignStreamedWeights	2257648	16	5
+adapter.BuildPatcher	46459367	7	257
+adapter.CLIPEncode	22659924	50	392
+adapter.CLIPInit	1359583924	25682	1
+adapter.CLIPTokenize	1812381	30	0
+adapter.ComfyIze	80227183	551	3
+adapter.ComfyVAEBuild	105644721	939	7242
+adapter.ComfyVAEDecode	416769351	146	2868
+adapter.ComfyVAEDecodeTiled	2240526099	161	1394
+adapter.ComfyVAEDecodeTiled3d	413327419	159	1596
+adapter.ComfyVAEEncode	258596303	150	2052
+adapter.ComfyVAEEncodeTiled	1283532798	161	951
+adapter.ComfyVAEEncodeTiled3d	418754080	157	2073
+adapter.FlowSamplerErSde	119199967	4	7169
+adapter.FlowSamplerResMultistep	26695734	4	6144
+adapter.FlowSamplerSchedule	4152964	7	0
+adapter.FlowSamplerStep	21245751	2	4096
+adapter.IdGrids	28996458	2304	0
+adapter.InstallEncodeCache	95779854	6151	0
+adapter.InstallManualCast	1450537	7	2
+adapter.InstallPrefetch	9238200	5	1
+adapter.InstallUnpaddedEncode	680401	1	512
+adapter.KeepUncastableResident	2336917	12	0
+adapter.LoadAudio	55173953	378	1562
+adapter.LoadComfySingleFile	1619549	28	32
+adapter.LoadImage	4036812	6145	0
+adapter.LoadStreamed	91291485	161	2349
+adapter.LoadVideo	3516058	732	0
+adapter.MakeKitchenRope	113836541	4	5120
+flux2.Flux2Forward	682669368	155	7028
+flux2.Flux2LoraKeys	2532274	63	0
+flux3.Flux3Forward	316833261	154	2223
+flux3.Flux3LoraKeys	1950521	34	0
+ideogram4.Ideogram4Forward	275319028	155	3307
+krea2.FitEncodeImage	22178157	2	9264
+krea2.Krea2EditForward	463006157	157	5850
+krea2.Krea2Forward	213351500	160	1736
+krea2.Krea2LoraKeys	2610449	65	0
+krea2.RefAttnBias	4972631	1	17424
+krea2.TextEncoderEncode	141102310	12289	3456
+lumina2.Lumina2Forward	369689722	159	1673
+lumina2.Lumina2LoraKeys	3150169	82	0
+minimax_h3.MiniMaxH3Forward	25240810	159	371
+minimax_h3.MiniMaxH3LoraKeys	1491644	24	0
+minimax_h3.MiniMaxH3ReferenceToVideo	38361596	1936	3262
+minimax_h3.Resize	7237639	261	144
+minimax_h3_image.MiniMaxH3ImageForward	18125476	157	251
+minimax_h3_image.MiniMaxH3ImageLoraKeys	1500866	24	0
+minimax_h3_image.Source	88604438	1537	2430
+minimax_h3_upscaler.LatentResizer3DForward	143596527	6	2064
+minimax_h3_upscaler.LatentUpscalerCall	789703925	9	259
+minimax_h3_upscaler.LatentUpscalerInit	53450010	286	2765
+moss_image.MOSSImageForward	188278027	154	1670
+moss_image.MOSSImageLoraKeys	1980133	38	0
+moss_image.Scale	68437522	6147	3072
+offloader.DirectLoad	376271	5	0
+offloader.LoadPipe	190841562	1043	4735
+offloader.LoadPipeComfy	1332652969	26001	44119
+offloader.Preview	4189621	5	304
+offloader.RunComfy	1015658281	171	1119
+offloader.RunLonger	413268907	167	1608
+offloader.RunStreamed	271665967	165	1608
+offloader.RunWhole	248913042	163	1608
+qwen_image.QwenImageEdit	342121295	227	37284
+qwen_image.QwenImageForward	210091817	155	1766
+qwen_image.QwenImageLoraKeys	2645078	52	0
+qwen_image.Scale	66152106	1	1728
+qwen_image.TextEncoderEncode	44857462	226	1729
+qwen_image21.QwenImage21Forward	45454779	162	421
+qwen_image21.TextEncoderEncode	9092647	12289	17
+seedvr2.SeedVR2Forward	130816587	169	6182
+start.offloader	89216031	52	0
+start.offloader.adapter	3564929400	952	0
+adapter	-	AsFiles BaseModelAttention BaseModelCacheContext BaseModelDtype
+adapter	-	BaseModelGetDtype BaseModelInit BaseModelLoad BaseModelLoraKeys
+adapter	-	BaseModelPrepareSampling BaseModelTransformerOptions BuildDynamicPatcher
+adapter	-	BuildFreqsCis CLIPEncodeFromTokens CLIPLoadModel CLIPLoadSd ComfyClassFor
+adapter	-	ComfyVAEDecodeTiledOwned ComfyVAEDtype ComfyVAEFullLoad ComfyVAEGetattr
+adapter	-	ComfyVAEInit ComfyVAEProcessOutput ComfyVAETo ComfyVaeModel CountBlocks
+adapter	-	CpuFitsFullLoad EnableVbar FlowSamplerInit FlowSamplerNoise
+adapter	-	FlowSamplerPercentToSigma FlowSamplerSetTimesteps FlowSamplerShifted
+adapter	-	FlowSamplerSigma InstallPinRollbackGuard InstallTiledVaeFallback LazyLayers
+adapter	-	LlamaDetect LoadClipSd MakePatchable ManualCastDtype MatchBySuffix
+adapter	-	MixedPrecisionOperations PickOperations PrepRmsnorm Qwen3vlSd
+adapter	-	RmsnormMatchesFused SetDevice Shards UseComfyAttention UseKitchenRope
+adapter	-	VaeMemoryUsed
+flux2	-	Detect Flux2Init Load Process TextEncoderInit
+flux3	-	Detect Flux3GetShapes Flux3Init Load TextEncoderInit
+ideogram4	-	Detect Ideogram4Dtype Ideogram4GetShapes Ideogram4Init Load TextEncoderInit
+krea2	-	Detect Imgids ImgidsOffset Krea2Edit Krea2GetDynamicVramUnits Krea2GetGrid
+krea2	-	Krea2Init Load PlaceRefs TextEncoderInit
+lumina2	-	Detect Load Lumina2InChannels TextEncoderInit
+minimax_h3	-	Canvas Detect Encode EncodeAudio Load MiniMaxH3AddGuide MiniMaxH3EncodeVideo
+minimax_h3	-	MiniMaxH3ExtraConds Sampling Soundtrack TextEncoderEncode
+minimax_h3_image	-	Config Detect Load LoraKeys MiniMaxH3ImageEdit MiniMaxH3ImageExtraConds
+minimax_h3_image	-	MiniMaxH3ImageInit Sampling ShortEdge TextEncoderEncode TextEncoderInit
+minimax_h3_image	-	Upscale
+minimax_h3_upscaler	-	Arch LatentResizer3DInit Norm ResBlockEmb3DForward ResBlockEmb3DInit
+minimax_h3_upscaler	-	TemporalConvForward TemporalConvInit
+moss_image	-	Detect Encode Load MOSSImageEdit MOSSImageExtraConds MOSSImageInit Process
+moss_image	-	Skip TextEncoderInit
+offloader	-	Available ComfyLatentUpscaler ComfyModel ComfySampler ComfyVae EndSampling
+offloader	-	FinalizePipe NodeTeardown PreTorchInit Prepare PrepareOffload Reclaim Release
+offloader	-	SamplingPatchers Supports
+qwen_image	-	Detect Load QwenImageInit TextEncoderInit
+qwen_image21	-	Detect Load PrefixCacheLayer QwenImage21CacheContext QwenImage21CurrentPatcher
+qwen_image21	-	QwenImage21GetDynamicVramUnits QwenImage21GetWritable QwenImage21Init
+qwen_image21	-	QwenImage21TransformerBlocks TextEncoderInit
+seedvr2	-	Detect Load Sampling

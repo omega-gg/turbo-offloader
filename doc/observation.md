@@ -420,6 +420,48 @@ Read with care:
   from their v0.46.4 references, so those were recorded again. comfy-krea2-turbo-edit-identity,
   run once a side, took 14.22 s against 14.47 s.
 
+### Found by the unit tests
+
+Left as they are:
+
+- **A Mac keeps a file's dtype.** `load_pipe` copies the weights straight to the device there
+  (`_direct_load`), in the dtype of the file, bf16, where the pipeline asks for fp16. On a CPU
+  stand-in, a text encoder and a transformer of two dtypes then fail ("mat1 and mat2 must have
+  the same dtype"). Metal takes that mix: flux2-4b runs so on the M1, its images clean.
+  `LoadPipe.test_mac_dtype` is the expected failure. The fix would be a cast in `_direct_load`.
+- **`load_image` decodes with Pillow**, as ComfyUI's LoadImage did. Since v0.50 that node uses
+  PyAV: a greyscale picture is up to 1/255 apart.
+- **`load_video` decodes to 8-bit RGB**, ComfyUI to floats from the YUV planes: the same frames
+  for full range video, a mean of 0.03 apart at most on random blocks, at the edges of colours.
+- **`load_video` doesn't mirror.** A video can say that it is mirrored, besides its rotation.
+  ComfyUI reads that through a filter and a TIFF encoder, PyAV only gives the rotation: a video
+  mirrored left to right comes upside down. `LoadVideo.test_mirror` is the expected failure.
+- **`ComfyVAE` always takes the dynamic patcher** and passes no `fast_disk`. `sd.py` takes the
+  static one for a VAE with `disable_offload`, which is SeedVR2's.
+
+One branch of ours can't be reached: in `install_tiled_vae_fallback`, the second `do_tile` is
+always true by the time it is tested. It has the form of `sd.py`'s.
+
+### What the unit tests measure
+
+`test_gpu.Cache` on the A1000: without our `PrefixCache` fix a streamed Qwen-Image 2.1 is 0.0011
+away from a resident one, with it under the limit of 0.0001.
+
+`bench gpu` on the A1000, five runs: 2330 MiB resident, 698 streamed, 714 with a LoRA, the same
+each time. A step takes 115 to 194 ms resident and 203 to 268 ms streamed: it slows down as it
+heats up, so its times aren't judged.
+
+On a Modal L40S, six runs in three containers: 2330, 702 and 718 MiB each time, a step in 11.2 to
+11.8 ms resident and 74 to 75 ms streamed, 75 to 80 with a LoRA. A single load took 438 to 559
+ms, hence the best of three, 404 and 454, and a reference between them.
+
+`unit.sh bench` on Linux took 31 minutes on 6 cores when callgrind counted everything, torch's
+import and the warm-up calls included, and 7 once switched on for the measured calls only. The
+counts are the same within 0.5%, but for functions of a few million instructions. Callgrind
+clears its counts when it is switched off, so they are written before, and keeps its last total,
+hence the reset at each start. Torch's profiler misses the end of a tensor made before it
+started, unless an older one had the same address: a call gave 6 or 7 MB, hence the two calls.
+
 ### Weights straight to VRAM
 
 comfy-ideogram-4-6 on a Modal L40S (48 GB, its 19 GB of weights on a Volume, which ComfyUI does

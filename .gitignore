@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 .qtcreator/
 tests/out_*.png
+
+# The unit tests: their tools, ComfyUI and their coverage (tests/unit.sh).
+tests/results/

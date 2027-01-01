@@ -1,0 +1,5 @@
+function	VRAM MiB	us
+gpu.load	2330	-
+gpu.step	2330	-
+gpu.streamed	698	-
+gpu.streamed.lora	714	-

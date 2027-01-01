@@ -25,6 +25,9 @@ offloader/
                 qwen_image21, flux2, flux3, ideogram4, krea2, lumina2, moss_image,
                 minimax_h3_image, minimax_h3, seedvr2)
   comfy/        byte-for-byte ComfyUI offloading snapshot (see resync.md)
+tests/
+  unit.sh       the unit tests, their coverage and their benchmarks (see Tests)
+  unit/         a file per module of offloader/, a class per function; helper.py what they share
 ```
 
 `offloader/comfy/` is a pristine mirror of ComfyUI's `model_management.py`, `model_patcher.py`,
@@ -286,9 +289,10 @@ Measures and parity: [doc/observation.md](doc/observation.md#minimax-h3-video).
 - **MiniMax H3 with references (Ref2VA).** `MiniMaxH3.reference_to_video` mirrors
   MiniMaxH3ReferenceToVideo (the pictures sized to the output's area, or with `ref_image_size`
   "max" to a 2048 short edge, never up, and encoded, the videos on
-  the 768 canvas cut to the output's frames on the 17k+5 grid, LoadVideo's frames
-  (`adapter.load_video`) with the file's soundtrack whole, the audio loaded as LoadAudio loads
-  it, resampled by the vendored `comfy/audio.py` and encoded as `VAE.encode` takes it),
+  the 768 canvas cut to the output's frames on the 17k+5 grid, LoadVideo's frames, turned as the
+  file says (`adapter.load_video`), with the file's soundtrack whole, the audio loaded as
+  LoadAudio loads it, resampled by the vendored `comfy/audio.py` and encoded as `VAE.encode`
+  takes it),
   `add_guide` MiniMaxH3AddGuide (a frame or an audio anchored at a frame), and `extra_conds`
   carries the `refs`; the text encoder takes the reference items.
   `FlowSampler` gained the beta scheduler (the experiment's Ref2VA). The encode cache keys a
@@ -362,6 +366,51 @@ Measures and the findings behind it: [doc/observation.md](doc/observation.md#the
   ComfyUI decodes. It loads through `load_models_gpu` as a dynamic patcher, staged in RAM rather
   than kept on the GPU, so on a small card the transformer keeps that room. comfy-qwen-image-2-1's
   Wan 2.2 decoder runs a single image in row strips, exact.
+
+## Tests
+
+`tests/unit.sh` checks the code on tiny models with random weights, which each test makes. On
+GitHub it runs for every push, on Linux, Windows and macOS, without a GPU. turboCLI's
+`test/run.sh` checks the images and the speed of the real models.
+
+```
+sh tests/unit.sh test [module]        the tests; "gpu" has those that need one, run by hand
+sh tests/unit.sh coverage [module]    what the last tests covered, against coverage.tsv
+sh tests/unit.sh bench [module]       the benchmarks; Linux and valgrind, or "gpu"
+```
+
+It runs this checkout's `offloader/` with the python and the packages of a turboCLI install, which
+GitHub makes with the `build.sh` of turboCLI's `master`. On an L40S, from turboCLI's folder:
+`test/modal.sh exec --gpu 'sh turbo-offloader/tests/unit.sh test gpu'`.
+It downloads ComfyUI, at the commit of `offloader/comfy/__init__.py`, and its tools to
+`tests/results/unit`.
+
+- **Structure** (`test_unit.py`): every function has a test class of its name (`Edges` for
+  `_edges`), and is measured in `benchmark.tsv` or named there as too small to be.
+- **ComfyUI's copy** (`test_comfy.py`): each file is ComfyUI's, but for the edits of `resync.md`.
+- **What we mirror** is compared with ComfyUI's original, run next to ours on the same input.
+  `helper.original` loads a module that our copy leaves out (`comfy.samplers`, a node): what it
+  imports is ours where we have it. `helper.models` loads one file both ways, `helper.step` runs
+  a step as ComfyUI's sampler does, and the outputs are the same to the last bit, or the test
+  says why not.
+- **Whole runs** (`test_offloader.py`): `load_pipe` against diffusers, `load_pipe_comfy` against
+  ComfyUI's own sampling, whole in the RAM and streamed, with a LoRA, after an error, a second
+  time. What needs a GPU has stand-ins there.
+- **On a GPU** (`test_gpu.py`): a model streamed through a few MiB gives the image of one that
+  fits. `ModelVBAR.set_watermark` sets that limit, the same on a card of any size. Qwen-Image
+  2.1's prefix cache streams there too.
+- **Coverage**: all the lines and branches of a module, or its minimum in `coverage.tsv`.
+  ComfyUI's copy counts as one, `comfy`: what the tiny models go through can't go down.
+- **Benchmarks** (`bench.py`): a time varies on GitHub's machines, so it counts the instructions
+  (callgrind, switched on for the measured call only), Python's memory (tracemalloc) and torch's
+  (its profiler). Over 5% more fails, and so does 5% less: the new value has to be kept. The run
+  writes the file to copy over `benchmark.tsv` in `tests/results/unit`, GitHub as an artifact: the
+  values are GitHub's, another machine counts a little differently.
+  `bench gpu` measures the VRAM and the time of a 2 GB model, resident then streamed, against the
+  file of this GPU, `benchmark-<gpu>.tsv`. A `-` there is a time that is not judged, on a laptop
+  that slows down as it heats up.
+
+`helper.py` starts comfy-aimdo before torch, as the runner does: a test imports `helper` first.
 
 ## Notes
 

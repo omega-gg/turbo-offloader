@@ -1,5 +1,7 @@
 # turbo-offloader
 
+[![test](https://github.com/omega-gg/turbo-offloader/actions/workflows/test.yml/badge.svg)](https://github.com/omega-gg/turbo-offloader/actions/workflows/test.yml)
+
 turbo-offloader is a [turboCLI](https://omega.gg/turboCLI) high performance offloader based on [ComfyUI](https://github.com/comfy-org/comfyui).
 It improves generate times substantially through optimal memory allocations when the model does not
 fit into RAM / VRAM, even on a low end GPU. It's particularly efficient for CUDA GPU(s) but also

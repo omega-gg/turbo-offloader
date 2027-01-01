@@ -1,0 +1,109 @@
+# NOTE: The unit tests of tests/unit.sh on each system, in an install made by turboCLI's scripts,
+#       where the versions are pinned. They need no GPU, no model and no secret. What needs a GPU
+#       is run by hand: unit.sh test gpu, unit.sh bench gpu.
+
+name: test
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+# NOTE: A new push cancels the run of the previous one.
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+
+#--------------------------------------------------------------------------------------------------
+# Test
+#--------------------------------------------------------------------------------------------------
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - os: ubuntu-24.04
+          renderer: cpu
+        - os: windows-latest
+          renderer: cpu
+        - os: macos-15
+          renderer: mps
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@v5
+    - uses: actions/checkout@v5
+      with:
+        repository: omega-gg/turboCLI
+        path: turboCLI
+    - run: echo "SKY_PATH_BIN=$RUNNER_TEMP/sky" >> $GITHUB_ENV
+    - if: runner.os == 'Linux'
+      run: sudo apt-get update && sudo apt-get install -y libgl1
+    - run: |
+        sh turboCLI/bash/python/build.sh default
+        sh turboCLI/bash/turbo/build.sh ${{ matrix.renderer }}
+    - run: sh tests/unit.sh test
+    - uses: actions/upload-artifact@v7
+      with:
+        name: data-${{ matrix.os }}
+        path: tests/results/unit/data.*
+
+#--------------------------------------------------------------------------------------------------
+# Coverage
+#--------------------------------------------------------------------------------------------------
+
+  # NOTE: What the three systems ran, together: each has lines of its own.
+  coverage:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v5
+    - uses: actions/download-artifact@v8
+      with:
+        pattern: data-*
+        merge-multiple: true
+        path: tests/results/unit
+    - run: sh tests/unit.sh coverage
+    - if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: coverage
+        path: tests/results/unit/html
+
+#--------------------------------------------------------------------------------------------------
+# Bench
+#--------------------------------------------------------------------------------------------------
+
+  # NOTE: The system stays the same, the counts depend on its libraries.
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@v5
+    - uses: actions/checkout@v5
+      with:
+        repository: omega-gg/turboCLI
+        path: turboCLI
+    - run: echo "SKY_PATH_BIN=$RUNNER_TEMP/sky" >> $GITHUB_ENV
+    - run: sudo apt-get update && sudo apt-get install -y libgl1 valgrind
+    - run: |
+        sh turboCLI/bash/python/build.sh default
+        sh turboCLI/bash/turbo/build.sh cpu
+    - run: sh tests/unit.sh bench
+    - if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: benchmark
+        path: tests/results/unit/benchmark.tsv
+        if-no-files-found: ignore

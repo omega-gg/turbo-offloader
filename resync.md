@@ -295,8 +295,9 @@ Not an edit of a ComfyUI file:
   stand-in submodules in `sys.modules` so the verbatim `import comfy_aimdo.X` lines still resolve
   (`host_buffer`, `vram_buffer`, `model_vbar`, `torch`, `model_mmap`, `control`, `storage`,
   `malloc_graph`; add any new `comfy_aimdo.X` a re-sync brings in).
-  All comfy_aimdo *usage* is gated on `memory_management.aimdo_enabled` (default False), so the
-  stand-ins are never dereferenced off-CUDA. **No vendored file is edited for comfy_aimdo.**
+  comfy_aimdo's *usage* is gated on `memory_management.aimdo_enabled` (default False), but for
+  `storage.fast_disk`, which Windows calls on a CPU too (`storage.py:80`): its stand-in answers
+  None. Look for another such call in a re-sync. **No vendored file is edited for comfy_aimdo.**
 
 ## Dependency: `comfy_kitchen`, pip-installed, not vendored
 
@@ -315,6 +316,11 @@ silently disabling fp8 and the kitchen RoPE.
 
 ## Re-sync procedure
 
+`sh tests/unit.sh test` does most of the checks: each copied file against the tag's, what we
+mirror against its original. It downloads the commit of `offloader/comfy/__init__.py`, so update
+that one first (step 2): what it then reports is the work of steps 1, 3 and 6. An original that
+moved fails its test.
+
 1. Copy the files of category 1 from the ComfyUI tag over `offloader/comfy/`
    (`git show <tag>:comfy/<file>`, `git archive <tag> comfy/<pkg>` for the packages), then check
    `git diff --stat` matches upstream's own diff between the two tags. Compare a tree with
@@ -326,8 +332,9 @@ silently disabling fp8 and the kitchen RoPE.
 3. Re-apply the 2 comment-outs of category 2 (grep the marker in the OLD tree first to relocate
    them if line numbers moved). If new upstream imports pull an off-path top-level module (like
    `node_helpers`), add a documented one-line comment-out there rather than vendoring the tail.
-4. Smoke test: it must print `import OK` and `aimdo_enabled= False`, both as is and with the
-   comfy_aimdo stand-ins forced (what a CPU/MPS build without comfy-aimdo runs):
+4. `sh tests/unit.sh test`, then `sh tests/unit.sh test gpu` on a GPU. The first runs with the
+   comfy_aimdo stand-ins, as a CPU/MPS build does. If it can't start, a smoke test tells where: it
+   must print `import OK` and `aimdo_enabled= False`, both as is and with the stand-ins forced:
    ```
    python -c "import offloader.comfy; import comfy.model_patcher, comfy.ops, comfy.utils, \
    comfy.memory_management as m; print('import OK; aimdo_enabled=', m.aimdo_enabled)"
@@ -350,12 +357,12 @@ silently disabling fp8 and the kitchen RoPE.
    `offloader/` and update the cited line numbers, here, in comments and in `implementation.md`:
    `python tests/cite_map.py <old ComfyUI> <new ComfyUI> [--apply] <file>...` re-points them and
    flags the ranges to read by hand.
-7. Verify on CUDA at 512² (seed 42), keeping runs short: flux2-4b, comfy-krea2-turbo and (CPU)
+7. `sh tests/unit.sh bench` and `bench gpu`: a slower ComfyUI shows there. Keep the new values
+   when the change is meant.
+8. Verify on CUDA at 512² (seed 42), keeping runs short: flux2-4b, comfy-krea2-turbo and (CPU)
    flux2-4b give the same md5 before and after, unless upstream changed numerics on purpose;
    then compare against the ComfyUI install at the same tag, same files and template graph. For
-   the VAE, decode one latent with a comfy- engine and with ComfyUI and compare the images. For
-   `FlowSampler`, run ComfyUI's `simple` / `normal` schedulers and `sample_euler` /
-   `sample_er_sde` on a stand-in model next to it: on CUDA they must be bit-identical.
+   the VAE, decode one latent with a comfy- engine and with ComfyUI and compare the images.
    comfy-minimax-h3-image's images are identical with ComfyUI's (`test/modal.sh run --big
    --repeat 2 --comfy /opt/ComfyUI comfy-minimax-h3-image`): its 6 steps turn any drift into
    another picture, so a mirror off by a bf16 rounding shows there first.

@@ -13,6 +13,7 @@ OTHER_FILES += README.md  \
                doc/COMFYUI_OFFLOAD_MAP.md \
                doc/DUMMY_PLAN.md \
                doc/COMFYUI_039_RESYNC_PLAN.md \
+               doc/UNIT_TEST_PLAN.md \
 
 # Backend seam + the thin diffusers <-> ComfyUI bridge (the only real logic).
 OTHER_FILES += offloader/__init__.py \
@@ -140,7 +141,36 @@ OTHER_FILES += offloader/comfy/comfy_types/README.md      \
                offloader/comfy/weight_adapter/bypass.py   \
 
 # Test / drive harnesses.
-OTHER_FILES += tests/bridge_parity.py \
-               tests/check_img.py     \
+OTHER_FILES += tests/check_img.py     \
+               tests/cite_map.py      \
                tests/drive.py         \
                tests/drive_qwen.py    \
+
+# Unit tests: a file per module of offloader/, their coverage and their benchmarks.
+OTHER_FILES += .github/workflows/test.yml \
+               tests/unit.sh \
+               tests/unit/bench.py \
+               tests/unit/benchmark.tsv \
+               tests/unit/benchmark-nvidia-l40s.tsv \
+               tests/unit/benchmark-nvidia-rtx-a1000-laptop-gpu.tsv \
+               tests/unit/check.py \
+               tests/unit/coverage.ini \
+               tests/unit/coverage.tsv \
+               tests/unit/helper.py \
+               tests/unit/test_adapter.py \
+               tests/unit/test_comfy.py \
+               tests/unit/test_flux2.py \
+               tests/unit/test_flux3.py \
+               tests/unit/test_gpu.py \
+               tests/unit/test_ideogram4.py \
+               tests/unit/test_krea2.py \
+               tests/unit/test_lumina2.py \
+               tests/unit/test_minimax_h3.py \
+               tests/unit/test_minimax_h3_image.py \
+               tests/unit/test_minimax_h3_upscaler.py \
+               tests/unit/test_moss_image.py \
+               tests/unit/test_offloader.py \
+               tests/unit/test_qwen_image.py \
+               tests/unit/test_qwen_image21.py \
+               tests/unit/test_seedvr2.py \
+               tests/unit/test_unit.py \
